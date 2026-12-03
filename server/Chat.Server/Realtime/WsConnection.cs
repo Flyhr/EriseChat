@@ -46,9 +46,21 @@ public sealed class WsConnection
     /// <summary>是否已通过 auth 认证。</summary>
     public bool IsAuthenticated => UserId is not null;
 
+    /// <summary>认证帧上报的通话能力（audio / video）；空集合表示不支持通话。</summary>
+    public IReadOnlyList<string> CallCapabilities { get; private set; } = Array.Empty<string>();
+
+    /// <summary>当前连接是否支持指定通话类型（audio / video）。</summary>
+    public bool SupportsCallKind(string kind) =>
+        CallCapabilities.Contains(kind, StringComparer.Ordinal);
+
     /// <summary>认证成功：记录用户、设备与登录会话。</summary>
-    public void MarkAuthenticated(string userId, string deviceId, string? sessionId = null)
+    public void MarkAuthenticated(
+        string userId,
+        string deviceId,
+        string? sessionId = null,
+        IReadOnlyList<string>? callCapabilities = null)
     {
+        CallCapabilities = callCapabilities ?? Array.Empty<string>();
         UserId = userId;
         DeviceId = deviceId;
         SessionId = sessionId;

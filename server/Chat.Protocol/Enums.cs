@@ -93,6 +93,23 @@ public static class ErrorCodes
     /// <summary>帧不是合法 JSON、缺 type 或字段类型错误（致命）。</summary>
     public const string BadFrame = "BAD_FRAME";
 
+    // ---------- §3.1 通话错误码 ----------
+
+    /// <summary>对方正在通话中。</summary>
+    public const string CallBusy = "CALL_BUSY";
+
+    /// <summary>对方暂时不可达（离线且未开启呼叫等待等）。</summary>
+    public const string CallUnavailable = "CALL_UNAVAILABLE";
+
+    /// <summary>通话不存在或已结束。</summary>
+    public const string CallNotFound = "CALL_NOT_FOUND";
+
+    /// <summary>无权操作该通话（既非主叫也非被叫）。</summary>
+    public const string CallForbidden = "CALL_FORBIDDEN";
+
+    /// <summary>当前连接或会话不支持该通话类型。</summary>
+    public const string CallUnsupported = "CALL_UNSUPPORTED";
+
     /// <summary>认证前发送了非 auth 帧，或 10 秒未认证（致命）。</summary>
     public const string AuthRequired = "AUTH_REQUIRED";
 

@@ -77,4 +77,41 @@ public static class FrameTypes
 
     /// <summary>统一错误（S→C）。</summary>
     public const string Error = "error";
+
+    // 1:1 通话信令（protocol.md §3.1）：SDP/ICE 只转发不落库。
+    /// <summary>主叫发起通话（C→S）。</summary>
+    public const string CallInvite = "call.invite";
+
+    /// <summary>被叫收到来电（S→C）。</summary>
+    public const string CallIncoming = "call.incoming";
+
+    /// <summary>被叫振铃（C→S / S→C）。</summary>
+    public const string CallRinging = "call.ringing";
+
+    /// <summary>被叫接听（C→S）。</summary>
+    public const string CallAccept = "call.accept";
+
+    /// <summary>主叫收到接听（S→C）。</summary>
+    public const string CallAccepted = "call.accepted";
+
+    /// <summary>SDP 交换（双向）。</summary>
+    public const string CallSdp = "call.sdp";
+
+    /// <summary>ICE 候选（双向）。</summary>
+    public const string CallIce = "call.ice";
+
+    /// <summary>媒体已接通（S→C）。</summary>
+    public const string CallConnected = "call.connected";
+
+    /// <summary>被叫拒接（C→S）。</summary>
+    public const string CallReject = "call.reject";
+
+    /// <summary>主叫取消（C→S）。</summary>
+    public const string CallCancel = "call.cancel";
+
+    /// <summary>结束通话（双向）。</summary>
+    public const string CallEnd = "call.end";
+
+    /// <summary>通话状态变更（S→C）。</summary>
+    public const string CallState = "call.state";
 }

@@ -12,6 +12,7 @@ using Chat.Server.Modules.Blocks;
 using Chat.Server.Modules.Conversations;
 using Chat.Server.Modules.Email;
 using Chat.Server.Modules.Files;
+using Chat.Server.Modules.Calls;
 using Chat.Server.Modules.Favorites;
 using Chat.Server.Modules.Friends;
 using Chat.Server.Modules.Messages;
@@ -45,6 +46,7 @@ builder.Services.Configure<AppOptions>(builder.Configuration.GetSection(AppOptio
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
 builder.Services.Configure<RateLimitOptions>(builder.Configuration.GetSection(RateLimitOptions.SectionName));
+builder.Services.Configure<CallOptions>(builder.Configuration.GetSection(CallOptions.SectionName));
 
 // REST JSON 约定与 WS 帧保持一致（protocol/protocol.md §2）：camelCase、枚举小写字符串、null 字段省略，
 // 这样 Conversation 等协议 DTO 在 REST 与 WS 两处的序列化结果一致（前端按 frames.d.ts 解析）。
@@ -107,6 +109,9 @@ builder.Services.AddScoped<GroupInviteService>();
 // 消息（M1-08）：发送/补拉业务在 MessageService，WS 帧编排在 Realtime.MessageHub。
 builder.Services.AddScoped<MessageService>();
 builder.Services.AddScoped<MessageHub>();
+
+// 1:1 通话信令（protocol §3.1）：状态机与 SDP/ICE 转发；媒体走 P2P + TURN。
+builder.Services.AddSingleton<CallSessionManager>();
 
 // 已读与在线状态（M3-05）：read.update 只增不减落库；presence 由连接生命周期触发推送。
 builder.Services.AddScoped<ReadService>();

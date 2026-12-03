@@ -4,6 +4,7 @@ using Chat.Protocol.Frames;
 using Chat.Server.Common.Errors;
 using Chat.Server.Common.Options;
 using Chat.Server.Modules.Conversations;
+using Chat.Server.Modules.Calls;
 using Chat.Server.Modules.Messages;
 using Chat.Server.Modules.Realtime;
 using Microsoft.Extensions.Logging;
@@ -23,6 +24,7 @@ public sealed class WebSocketConnectionHandler
     private readonly ConnectionManager _connections;
     private readonly PresenceService _presence;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly CallSessionManager _calls;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<WebSocketConnectionHandler> _logger;
     private readonly int _maxConnectionsPerUser;
@@ -31,6 +33,7 @@ public sealed class WebSocketConnectionHandler
         ConnectionManager connections,
         PresenceService presence,
         IServiceScopeFactory scopeFactory,
+        CallSessionManager calls,
         IOptions<AppOptions> appOptions,
         ILoggerFactory loggerFactory,
         ILogger<WebSocketConnectionHandler> logger)
@@ -38,6 +41,7 @@ public sealed class WebSocketConnectionHandler
         _connections = connections;
         _presence = presence;
         _scopeFactory = scopeFactory;
+        _calls = calls;
         _maxConnectionsPerUser = Math.Clamp(appOptions.Value.MaxConnectionsPerUser, 1, 10);
         _loggerFactory = loggerFactory;
         _logger = logger;
@@ -89,7 +93,7 @@ public sealed class WebSocketConnectionHandler
             var userId = authResult.UserId!;
             // 记录注册前的在线状态，用于判定 presence 是否 0→1（单活动连接踢旧时不算重新上线）。
             var hadOnlineConnections = _connections.GetConnections(userId).Count > 0;
-            connection.MarkAuthenticated(userId, auth.DeviceId!.Trim(), authResult.SessionId);
+            connection.MarkAuthenticated(userId, auth.DeviceId!.Trim(), authResult.SessionId, auth.CallCapabilities);
             _connections.Register(connection);
 
             // 多端在线（F-22）：连接数超过上限时，只踢「最早建立」的超额连接（先 kicked 再 close 4001）。
@@ -261,6 +265,33 @@ public sealed class WebSocketConnectionHandler
 
             switch (parsed.Frame)
             {
+                case CallInviteFrame callInvite:
+                    await _calls.HandleInviteAsync(connection, callInvite, connectionAborted);
+                    break;
+                case CallRingingFrame callRinging:
+                    await _calls.HandleRingingAsync(connection, callRinging, connectionAborted);
+                    break;
+                case CallAcceptFrame callAccept:
+                    await _calls.HandleAcceptAsync(connection, callAccept, connectionAborted);
+                    break;
+                case CallConnectedFrame callConnected:
+                    await _calls.HandleConnectedAsync(connection, callConnected, connectionAborted);
+                    break;
+                case CallRejectFrame callReject:
+                    await _calls.HandleRejectAsync(connection, callReject, connectionAborted);
+                    break;
+                case CallCancelFrame callCancel:
+                    await _calls.HandleCancelAsync(connection, callCancel, connectionAborted);
+                    break;
+                case CallEndFrame callEnd:
+                    await _calls.HandleEndAsync(connection, callEnd, connectionAborted);
+                    break;
+                case CallSdpFrame callSdp:
+                    await _calls.HandleSdpAsync(connection, callSdp, connectionAborted);
+                    break;
+                case CallIceFrame callIce:
+                    await _calls.HandleIceAsync(connection, callIce, connectionAborted);
+                    break;
                 case PingFrame ping:
                     await connection.SendFrameAsync(new PongFrame(ping.Ts), connectionAborted);
                     break;
