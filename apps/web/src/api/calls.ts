@@ -15,4 +15,7 @@ export interface IceServersResponse {
 export const callsApi = {
   /** 取当前用户的 ICE 服务器（GET /api/calls/ice-servers）；未配置 TURN 时返回空数组。 */
   iceServers: () => http.get<IceServersResponse>('/calls/ice-servers'),
+  /** 本会话当前是否允许发起通话（好友或双方聊过；GET /api/calls/can-call/{conversationId}）。 */
+  canCall: (conversationId: string) =>
+    http.get<{ allowed: boolean; reason?: string }>(`/calls/can-call/${conversationId}`),
 }

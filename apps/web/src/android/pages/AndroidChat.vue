@@ -41,6 +41,7 @@ export default defineComponent({
   },
   setup() {
     const page = useChatPage()
+    const MAX_TEXT_LENGTH = page.MAX_TEXT_LENGTH
     const router = useRouter()
     // 快捷区：第一项固定「发起群聊」，其后是已排序里的全部置顶会话（沿用原顺序，可横向滑动查看）；
     // 不额外请求、不另建缓存，超出屏宽的部分由容器自身滚动。

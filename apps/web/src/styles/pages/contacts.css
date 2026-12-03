@@ -1,0 +1,445 @@
+.contacts-page {
+  display: grid;
+  /* 二级列表宽度与「消息/群聊」页共用同一 token，三处宽度保持一致。 */
+  grid-template-columns: var(--ec-list-width) minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+  background: var(--ec-bg-canvas);
+}
+
+.contacts-page__list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ec-list-bg);
+  border-right: 1px solid var(--ec-border);
+}
+
+.contacts-page__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ec-space-2);
+  height: var(--ec-header-height);
+  padding: 0 var(--ec-space-4);
+  border-bottom: 1px solid var(--ec-border-soft);
+}
+
+/* 搜索框组件（SearchInput）统一外观，这里只限制头部占用宽度。 */
+.contacts-page__searchbox {
+  flex: 1;
+  max-width: 280px;
+}
+
+.contacts-page__new-group {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  /* 必要控件轮廓走 --ec-border-strong（≥3:1）。 */
+  border: 1px solid var(--ec-border-strong);
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-surface);
+  color: var(--ec-brand-600);
+  cursor: pointer;
+}
+
+.contacts-page__new-group:focus-visible {
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: var(--ec-focus-offset);
+}
+
+.contacts-page__tabs {
+  display: flex;
+  gap: var(--ec-space-1);
+  padding: var(--ec-space-3) var(--ec-space-4) 0;
+}
+
+.contacts-page__tab {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 5px var(--ec-space-3);
+  border: none;
+  border-radius: var(--ec-radius-full);
+  background: transparent;
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-secondary);
+  font-weight: var(--ec-font-weight-medium);
+  cursor: pointer;
+}
+
+.contacts-page__tab--active {
+  background: var(--ec-brand-050);
+  color: var(--ec-brand-600);
+  font-weight: var(--ec-font-weight-semibold);
+}
+
+.contacts-page__tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-brand-600);
+  color: var(--ec-text-inverse);
+  font-size: 10px;
+  font-weight: var(--ec-font-weight-semibold);
+  line-height: 1;
+}
+
+.contacts-page__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-2);
+  flex: 1;
+  min-height: 0;
+  padding: var(--ec-space-3) var(--ec-space-4) var(--ec-space-4);
+  overflow-y: auto;
+}
+
+/* 内联搜索结果自带滚动与内边距（与消息页同构），这里只负责占满列表区。 */
+.contacts-page__section--search {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.contacts-page__group {
+  margin: var(--ec-space-2) 0 0;
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-small);
+  font-weight: var(--ec-font-weight-medium);
+}
+
+.contacts-page__error {
+  margin: 0;
+  padding: var(--ec-space-2) var(--ec-space-3);
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-danger);
+  color: var(--ec-text-inverse);
+  font-size: var(--ec-font-size-secondary);
+}
+
+.contacts-page__hint {
+  margin: 0;
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-secondary);
+}
+
+/* U-01：好友列表首屏骨架，行高对齐真实好友行。 */
+.contacts-page__loading-row {
+  display: flex;
+  gap: var(--ec-space-3);
+  align-items: center;
+  min-height: 56px;
+  padding: var(--ec-space-2) var(--ec-space-3);
+}
+
+.contacts-page__loading-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--ec-radius-full);
+}
+
+.contacts-page__loading-line {
+  width: min(220px, 55%);
+  height: 12px;
+}
+
+.contacts-page__results,
+.contacts-page__requests {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contacts-page__result {
+  display: flex;
+  gap: var(--ec-space-2);
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: var(--ec-space-2);
+  border: none;
+  border-radius: var(--ec-radius-md);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.contacts-page__result--active {
+  background: var(--ec-brand-050);
+}
+
+.contacts-page__result-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.contacts-page__result-name {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--ec-text-primary);
+  font-size: var(--ec-font-size-body);
+  font-weight: var(--ec-font-weight-medium);
+}
+
+.contacts-page__result-email {
+  overflow: hidden;
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contacts-page__request {
+  display: flex;
+  gap: var(--ec-space-2);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--ec-space-2);
+  border-radius: var(--ec-radius-md);
+}
+
+.contacts-page__request-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.contacts-page__request-name {
+  color: var(--ec-text-primary);
+  font-size: var(--ec-font-size-body);
+}
+
+.contacts-page__request-message {
+  overflow: hidden;
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contacts-page__request-actions {
+  display: flex;
+  flex: none;
+  gap: var(--ec-space-1);
+}
+
+.contacts-page__request-btn {
+  padding: 4px var(--ec-space-2);
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-surface);
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-small);
+  cursor: pointer;
+}
+
+.contacts-page__request-btn--primary {
+  border-color: var(--ec-brand-600);
+  background: var(--ec-brand-600);
+  color: var(--ec-text-inverse);
+}
+
+.contacts-page__request-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.contacts-page__dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-1);
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-secondary);
+}
+
+.contacts-page__dialog-field textarea {
+  width: 100%;
+  padding: var(--ec-space-2) var(--ec-space-3);
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius-input);
+  background: var(--ec-surface);
+  color: var(--ec-text-primary);
+  font-family: inherit;
+  font-size: var(--ec-font-size-body);
+  resize: vertical;
+}
+
+.contacts-page__dialog-field textarea:focus-visible {
+  border-color: var(--ec-brand-500);
+  outline: none;
+  box-shadow: var(--ec-focus-shadow);
+}
+
+.contacts-page__profile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.contacts-page__profile-header {
+  display: none;
+}
+
+.contacts-page__back-list {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px var(--ec-space-2);
+  border: none;
+  border-radius: var(--ec-radius-full);
+  background: transparent;
+  color: var(--ec-brand-600);
+  font-size: var(--ec-font-size-secondary);
+  cursor: pointer;
+}
+
+/* 悬停效果仅在鼠标精确指针设备生效，触屏不产生粘滞 hover。 */
+@media (hover: hover) and (pointer: fine) {
+  .contacts-page__new-group:hover {
+    background: var(--ec-brand-050);
+  }
+
+  .contacts-page__tab:hover:not(.contacts-page__tab--active) {
+    background: var(--ec-surface-hover);
+    color: var(--ec-text-primary);
+  }
+
+  .contacts-page__result:hover,
+  .contacts-page__row-main:hover {
+    background: var(--ec-surface-hover);
+  }
+
+  .contacts-page__result--active:hover,
+  .contacts-page__row-main--active:hover {
+    background: var(--ec-brand-050);
+  }
+
+  .contacts-page__relation-btn:hover:not(:disabled),
+  .contacts-page__request-btn:hover:not(:disabled) {
+    background: var(--ec-brand-050);
+  }
+
+}
+
+/* 801~1199：与聊天页一致，列表收窄到 260px。 */
+@media (max-width: 1199px) {
+  .contacts-page {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+}
+
+/* ≤800：单列；选中资料后隐藏列表，顶部提供返回条。 */
+@media (max-width: 800px) {
+  .contacts-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contacts-page__profile {
+    display: none;
+  }
+
+  .contacts-page--profile .contacts-page__list {
+    display: none;
+  }
+
+  .contacts-page--profile .contacts-page__profile {
+    display: flex;
+  }
+
+  .contacts-page__header {
+    height: var(--ec-header-height-mobile);
+    padding: 0 var(--ec-space-3) 0 var(--ec-space-4);
+  }
+
+  .contacts-page__searchbox {
+    max-width: none;
+  }
+
+  .contacts-page__new-group {
+    width: var(--ec-touch-target);
+    height: var(--ec-touch-target);
+    border-radius: var(--ec-radius-full);
+  }
+
+  .contacts-page__tabs {
+    gap: var(--ec-space-2);
+    padding: var(--ec-space-3) var(--ec-space-4) 0;
+  }
+
+  .contacts-page__tab {
+    min-height: 40px;
+    padding: 0 var(--ec-space-3);
+  }
+
+  .contacts-page__section {
+    padding: var(--ec-space-2) var(--ec-space-3) var(--ec-space-4);
+  }
+
+  .contacts-page__section--search {
+    padding: 0;
+  }
+
+  .contacts-page__result,
+  .contacts-page__row-main {
+    min-height: var(--ec-row-min-height-mobile);
+    border-radius: var(--ec-radius-md);
+  }
+
+  .contacts-page__result + .contacts-page__result,
+  .contacts-page__row + .contacts-page__row {
+    border-top: 1px solid var(--ec-border-soft);
+  }
+
+  .contacts-page__relation-btn {
+    min-height: 36px;
+    padding: 0 var(--ec-space-3);
+  }
+
+  .contacts-page__request-btn {
+    min-height: 36px;
+    padding: 0 var(--ec-space-3);
+  }
+
+  .contacts-page__profile-header {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    gap: var(--ec-space-2);
+    align-items: center;
+    height: var(--ec-header-height-mobile);
+    padding: 0 var(--ec-space-3) 0 var(--ec-space-2);
+    background: var(--ec-surface);
+    border-bottom: 1px solid var(--ec-border-soft);
+  }
+
+  .contacts-page__profile-title {
+    margin: 0;
+    color: var(--ec-text-primary);
+    font-size: var(--ec-font-size-mobile-header);
+    font-weight: var(--ec-font-weight-semibold);
+  }
+
+  .contacts-page__back-list {
+    min-height: var(--ec-touch-target);
+  }
+}

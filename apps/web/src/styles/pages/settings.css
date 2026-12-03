@@ -1,0 +1,865 @@
+/* ==================== 页面骨架 ====================
+   桌面：左侧 232px 分类导航 + 右侧内容（自身滚动）；
+   移动 ≤800：分类列表 → 分节详情（.settings-page--detail 切换显示）。 */
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--ec-bg-canvas);
+}
+
+.settings-layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* 窄桌面（801~1199）：一级导航已收为 72px 图标栏，设置内导航同步收窄、内容边距减小。 */
+@media (min-width: 801px) and (max-width: 1199px) {
+  .settings-layout {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  .settings-content {
+    padding: var(--ec-space-5) var(--ec-space-6) var(--ec-space-8);
+  }
+}
+
+/* ==================== 桌面分类导航 ==================== */
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--ec-space-4) var(--ec-space-3);
+  background: var(--ec-surface);
+  border-right: 1px solid var(--ec-border-soft);
+}
+
+.settings-nav__head {
+  padding: 0 var(--ec-space-2) var(--ec-space-3);
+}
+
+.settings-nav__heading {
+  margin: 0;
+  color: var(--ec-text-primary);
+  font-size: var(--ec-font-size-page-title);
+  font-weight: var(--ec-font-weight-semibold);
+}
+
+.settings-nav__items {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.settings-nav__item {
+  display: flex;
+  gap: var(--ec-space-3);
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--ec-space-3);
+  border: none;
+  border-radius: var(--ec-radius-sm);
+  background: transparent;
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-nav);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--ec-transition-fast) var(--ec-ease),
+    color var(--ec-transition-fast) var(--ec-ease);
+}
+
+.settings-nav__item--active {
+  background: var(--ec-brand-050);
+  color: var(--ec-brand-600);
+  font-weight: var(--ec-font-weight-medium);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings-nav__item:not(.settings-nav__item--active):hover {
+    background: var(--ec-surface-hover);
+    color: var(--ec-text-primary);
+  }
+}
+
+.settings-nav__item:focus-visible {
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: calc(-1 * var(--ec-focus-width));
+}
+
+.settings-nav__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-nav__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ec-space-3) var(--ec-space-3) 0;
+  border-top: 1px solid var(--ec-border-soft);
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-small);
+}
+
+.settings-nav__link {
+  align-self: flex-start;
+  color: var(--ec-brand-600);
+  font-size: var(--ec-font-size-secondary);
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings-nav__link:hover {
+    text-decoration: underline;
+  }
+}
+
+/* ==================== 内容区 ==================== */
+.settings-content {
+  min-height: 0;
+  padding: var(--ec-space-6) var(--ec-space-8) var(--ec-space-8);
+  overflow-y: auto;
+}
+
+.settings-content__header {
+  display: flex;
+  gap: var(--ec-space-2);
+  align-items: flex-start;
+  max-width: 720px;
+  margin: 0 auto var(--ec-space-6);
+}
+
+.settings-content__back {
+  display: none;
+}
+
+.settings-content__heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-1);
+}
+
+.settings-content__title {
+  margin: 0;
+  color: var(--ec-text-primary);
+  font-size: 20px;
+  font-weight: var(--ec-font-weight-semibold);
+  line-height: 1.3;
+}
+
+.settings-content__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-6);
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+/* 分组卡内的行分割线（行根节点来自 SettingsRow，父级作用域统一画，避免每个分组重复配置）。 */
+.settings-content__body :deep(.ec-set-row + .ec-set-row) {
+  border-top: 1px solid var(--ec-border-soft);
+}
+
+/* 主题选择块与后续行之间同样画分割线（主题块是自定义块，不在 .ec-set-row 链上）。 */
+.settings-content__body :deep(.settings-themes + .ec-set-row) {
+  border-top: 1px solid var(--ec-border-soft);
+}
+
+/* ==================== 通用控件 ==================== */
+.settings-btn {
+  flex: none;
+  padding: 0 var(--ec-space-4);
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: var(--ec-radius-sm);
+  font-size: var(--ec-font-size-secondary);
+  font-weight: var(--ec-font-weight-medium);
+  cursor: pointer;
+  transition: background-color var(--ec-transition-fast) var(--ec-ease);
+}
+
+.settings-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.settings-btn:focus-visible {
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: var(--ec-focus-offset);
+}
+
+.settings-btn--primary {
+  background: var(--ec-brand-600);
+  color: var(--ec-text-inverse);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings-btn--primary:not(:disabled):hover {
+    background: var(--ec-brand-700);
+  }
+}
+
+.settings-btn--secondary {
+  background: transparent;
+  border-color: var(--ec-border);
+  color: var(--ec-text-primary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings-btn--secondary:not(:disabled):hover {
+    background: var(--ec-surface-hover);
+    border-color: var(--ec-border-strong);
+  }
+}
+
+.settings-btn--danger {
+  background: transparent;
+  border-color: var(--ec-danger);
+  color: var(--ec-danger);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings-btn--danger:not(:disabled):hover {
+    background: rgb(220 38 38 / 8%);
+  }
+}
+
+.settings-text-btn {
+  padding: 0 var(--ec-space-2);
+  border: none;
+  border-radius: var(--ec-radius-sm);
+  background: transparent;
+  color: var(--ec-brand-600);
+  font-size: var(--ec-font-size-secondary);
+  cursor: pointer;
+}
+
+.settings-text-btn:focus-visible {
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: var(--ec-focus-offset);
+}
+
+.settings-text-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.settings-avatar-input {
+  display: none;
+}
+
+.settings-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 var(--ec-space-3);
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-surface);
+  color: var(--ec-text-primary);
+  font: inherit;
+  font-size: var(--ec-font-size-body);
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color var(--ec-transition-fast) var(--ec-ease);
+}
+
+.settings-input:focus {
+  border-color: var(--ec-brand-600);
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 12%);
+}
+
+.settings-field {
+  display: flex;
+  gap: var(--ec-space-2);
+  align-items: center;
+  width: 100%;
+}
+
+.settings-field__count {
+  flex: none;
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-field__hint {
+  margin: 0;
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-small);
+}
+
+.settings-field__error {
+  margin: 0;
+  color: var(--ec-danger);
+  font-size: var(--ec-font-size-secondary);
+}
+
+.settings-value {
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* F-13：登录设备「当前设备」徽标 */
+.settings-value--badge {
+  padding: 2px var(--ec-space-2);
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-brand-050);
+  color: var(--ec-brand-600);
+  font-size: var(--ec-font-size-small);
+  font-weight: var(--ec-font-weight-medium);
+  white-space: nowrap;
+}
+
+/* F-13：修改密码/设置密码弹窗表单 */
+.settings-password-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-3);
+}
+
+.settings-password-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-2);
+}
+
+.settings-password-form__label {
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-small);
+}
+
+.settings-password-form__row {
+  display: flex;
+  gap: var(--ec-space-2);
+  align-items: center;
+}
+
+.settings-password-form__row .settings-input {
+  flex: 1;
+}
+
+.settings-password-form__toggle {
+  flex: none;
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 var(--ec-space-2);
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-surface);
+  color: var(--ec-text-secondary);
+  font: inherit;
+  font-size: var(--ec-font-size-small);
+  cursor: pointer;
+}
+
+.settings-link {
+  color: var(--ec-brand-600);
+  font-size: var(--ec-font-size-secondary);
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings-link:hover {
+    text-decoration: underline;
+  }
+}
+
+.settings-actions {
+  display: flex;
+  gap: var(--ec-space-3);
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: var(--ec-space-1);
+}
+
+.settings-actions__hint {
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-small);
+}
+
+/* ==================== 账号概览 ==================== */
+.settings-account {
+  display: flex;
+  gap: var(--ec-space-3);
+  align-items: center;
+  padding: var(--ec-space-4);
+}
+
+.settings-account__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-account__name {
+  color: var(--ec-text-primary);
+  font-size: var(--ec-font-size-body);
+  font-weight: var(--ec-font-weight-medium);
+}
+
+.settings-account__email {
+  overflow: hidden;
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==================== 连接状态 ==================== */
+.settings-conn {
+  display: inline-flex;
+  gap: var(--ec-space-2);
+  align-items: center;
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-secondary);
+}
+
+.settings-conn__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ec-disabled);
+}
+
+.settings-conn--authed .settings-conn__dot {
+  background: var(--ec-online);
+}
+
+.settings-conn--connecting .settings-conn__dot,
+.settings-conn--reconnecting .settings-conn__dot {
+  background: var(--ec-warning);
+}
+
+/* ==================== 主题选择 ==================== */
+.settings-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--ec-space-3);
+  padding: var(--ec-space-4);
+}
+
+/* 深色主题解冻后两张卡都可点击；选中态与 hover / focus 只改边框与底色，不产生布局位移。 */
+.settings-theme {
+  display: flex;
+  gap: var(--ec-space-3);
+  align-items: center;
+  padding: var(--ec-space-2);
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius-md);
+  background: var(--ec-surface);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--ec-transition-fast) var(--ec-ease),
+    background var(--ec-transition-fast) var(--ec-ease);
+}
+
+.settings-theme:hover {
+  border-color: var(--ec-brand-500);
+  background: var(--ec-surface-hover);
+}
+
+.settings-theme--active {
+  border-color: var(--ec-brand-600);
+  box-shadow: 0 0 0 1px var(--ec-brand-600);
+}
+
+.settings-theme:focus-visible {
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: var(--ec-focus-offset);
+}
+
+.settings-theme__preview {
+  flex: none;
+  width: 56px;
+  height: 40px;
+  border-radius: var(--ec-radius-sm);
+  border: 1px solid var(--ec-border);
+}
+
+.settings-theme__preview--light {
+  background: var(--ec-theme-preview-light);
+}
+
+.settings-theme__preview--dark {
+  background: var(--ec-theme-preview-dark);
+}
+
+.settings-theme__meta {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-theme__name {
+  color: var(--ec-text-primary);
+  font-size: var(--ec-font-size-secondary);
+  font-weight: var(--ec-font-weight-medium);
+}
+
+.settings-theme__check {
+  flex: none;
+  color: var(--ec-brand-600);
+}
+
+/* UI-D P3 外观信息卡：字号与密度已改为可操作设置，聊天背景仍为只读展示。 */
+.settings-appearance {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--ec-space-3);
+}
+
+.settings-appearance__card {
+  display: flex;
+  gap: var(--ec-space-3);
+  align-items: center;
+  justify-content: space-between;
+  min-height: 88px;
+  padding: var(--ec-space-4);
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius-panel);
+  background: var(--ec-surface);
+  box-shadow: var(--ec-shadow-sm);
+  flex-wrap: wrap;
+}
+
+/* U-08：外观设置按钮组（原先是只读数值徽标）。 */
+.settings-appearance__options {
+  display: flex;
+  flex: none;
+  gap: var(--ec-space-1);
+  padding: 3px;
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-surface-hover);
+}
+
+.settings-appearance__option {
+  min-height: 28px;
+  padding: 0 var(--ec-space-2);
+  border: none;
+  border-radius: var(--ec-radius-full);
+  background: transparent;
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-small);
+  cursor: pointer;
+  transition:
+    background var(--ec-transition-fast) var(--ec-ease),
+    color var(--ec-transition-fast) var(--ec-ease);
+}
+
+.settings-appearance__option--active {
+  background: var(--ec-brand-600);
+  color: var(--ec-text-inverse);
+}
+
+.settings-appearance__info {
+  min-width: 0;
+}
+
+.settings-appearance__name {
+  margin: 0 0 4px;
+  color: var(--ec-text-primary);
+  font-size: var(--ec-font-size-body);
+  font-weight: var(--ec-font-weight-semibold);
+}
+
+.settings-appearance__desc {
+  margin: 0;
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-secondary);
+  line-height: 1.4;
+}
+
+.settings-appearance__value {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-brand-050);
+  color: var(--ec-brand-600);
+  font-size: 13px;
+  font-weight: var(--ec-font-weight-medium);
+}
+
+.settings-appearance__swatch {
+  flex: none;
+  width: 56px;
+  height: 40px;
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius-sm);
+  background: var(--ec-chat-gradient);
+}
+
+/* ==================== 移动端 ==================== */
+.settings-mobile-bar {
+  display: none;
+}
+
+.settings-index {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .settings-layout {
+    display: block;
+    height: 100%;
+    overflow-y: auto;
+  }
+
+  .settings-nav {
+    display: none;
+  }
+
+  .settings-mobile-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--ec-space-3) var(--ec-space-4) var(--ec-space-2);
+    background: var(--ec-bg-canvas);
+  }
+
+  .settings-page--detail .settings-mobile-bar {
+    display: none;
+  }
+
+  .settings-mobile-bar__title {
+    margin: 0;
+    color: var(--ec-text-primary);
+    font-size: var(--ec-font-size-mobile-page-title, 22px);
+    font-weight: var(--ec-font-weight-semibold);
+  }
+
+  .settings-index {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ec-space-2);
+    padding: 0 var(--ec-space-4) var(--ec-space-8);
+  }
+
+  .settings-page--detail .settings-index {
+    display: none;
+  }
+
+  .settings-index__eyebrow {
+    margin: var(--ec-space-2) 2px 0;
+    color: var(--ec-text-tertiary);
+    font-size: var(--ec-font-size-small);
+    letter-spacing: 0.04em;
+  }
+
+  .settings-index__account {
+    display: flex;
+    gap: var(--ec-space-3);
+    align-items: center;
+    width: 100%;
+    padding: var(--ec-space-3) var(--ec-space-4);
+    border: 1px solid var(--ec-border);
+    border-radius: var(--ec-radius-mobile-card, var(--ec-radius-lg));
+    background: var(--ec-surface);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .settings-index__account-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .settings-index__account-name {
+    color: var(--ec-text-primary);
+    font-size: 16px;
+    font-weight: var(--ec-font-weight-semibold);
+  }
+
+  .settings-index__account-email {
+    overflow: hidden;
+    color: var(--ec-text-secondary);
+    font-size: var(--ec-font-size-mobile-list-sub, 13px);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .settings-index__group {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--ec-surface);
+    border: 1px solid var(--ec-border);
+    border-radius: var(--ec-radius-mobile-card, var(--ec-radius-lg));
+  }
+
+  .settings-index__item {
+    display: flex;
+    gap: var(--ec-space-3);
+    align-items: center;
+    width: 100%;
+    min-height: 64px;
+    padding: var(--ec-space-2) var(--ec-space-4);
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .settings-index__item + .settings-index__item {
+    border-top: 1px solid var(--ec-border-soft);
+  }
+
+  .settings-index__item:active {
+    background: var(--ec-surface-hover);
+  }
+
+  .settings-index__item:focus-visible {
+    outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+    outline-offset: calc(-1 * var(--ec-focus-width));
+  }
+
+  .settings-index__icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--ec-radius-sm);
+    background: var(--ec-brand-050);
+    color: var(--ec-brand-600);
+  }
+
+  .settings-index__item-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .settings-index__label {
+    color: var(--ec-text-primary);
+    font-size: 15px;
+  }
+
+  .settings-index__chevron {
+    flex: none;
+    color: var(--ec-text-tertiary);
+    transform: rotate(180deg);
+  }
+
+  .settings-index__foot {
+    margin: var(--ec-space-2) 0 0;
+    padding: 0 2px;
+    color: var(--ec-text-tertiary);
+    font-size: var(--ec-font-size-small);
+  }
+
+  .settings-content {
+    display: none;
+    padding: 0 0 var(--ec-space-8);
+  }
+
+  .settings-page--detail .settings-content {
+    display: block;
+  }
+
+  .settings-content__header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    gap: var(--ec-space-2);
+    align-items: center;
+    margin: 0;
+    padding: var(--ec-space-2) var(--ec-space-3) var(--ec-space-2);
+    background: var(--ec-bg-canvas);
+    border-bottom: 1px solid var(--ec-border-soft);
+  }
+
+  .settings-content__back {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: var(--ec-radius-full);
+    background: transparent;
+    color: var(--ec-text-primary);
+    cursor: pointer;
+  }
+
+  .settings-content__back:active {
+    background: var(--ec-surface-hover);
+  }
+
+  .settings-content__title {
+    font-size: var(--ec-font-size-mobile-header, 17px);
+  }
+
+  .settings-content__body {
+    gap: var(--ec-space-4);
+    padding: var(--ec-space-3) var(--ec-space-4) 0;
+  }
+
+  .settings-btn {
+    min-height: var(--ec-touch-target, 44px);
+    padding: 0 var(--ec-space-4);
+    border-radius: var(--ec-radius-mobile-input, 16px);
+  }
+
+  .settings-text-btn {
+    min-height: var(--ec-touch-target, 44px);
+  }
+
+  .settings-input {
+    min-height: var(--ec-touch-target, 44px);
+    border-radius: var(--ec-radius-mobile-input, 16px);
+  }
+
+  .settings-field {
+    width: 100%;
+  }
+
+  .settings-themes {
+    grid-template-columns: 1fr;
+    padding: var(--ec-space-3) var(--ec-space-4);
+  }
+
+  .settings-theme__preview {
+    width: 48px;
+    height: 36px;
+  }
+
+  .settings-actions {
+    padding: var(--ec-space-1) 0 0;
+  }
+
+  .settings-actions .settings-btn--primary {
+    width: 100%;
+  }
+}
+
+/* 触屏不产生粘滞 hover；键盘焦点始终可见。 */
+@media (prefers-reduced-motion: reduce) {
+  .settings-nav__item,
+  .settings-btn,
+  .settings-input {
+    transition: none;
+  }
+}

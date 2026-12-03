@@ -26,6 +26,8 @@ const props = defineProps<{
   selfUserId: string
   activeId: string | null
   loading: boolean
+  /** 消息页在移动端只显示未读/群聊等筛选项，不显示单聊筛选。 */
+  showDirectFilter?: boolean
   filter: ConversationFilter
   /** 好友备注取值：非空时优先作为单聊会话标题。 */
   remarkOf?: (userId: string) => string | undefined

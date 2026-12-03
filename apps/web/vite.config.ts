@@ -35,8 +35,10 @@ function webVersionFile(version: string): Plugin {
 //         infra/build-apk.sh 取 dist/file。
 export default defineConfig(({ mode }) => {
   const forFile = mode === 'file'
+  // Android 独立界面（src/main.android.ts + index.android.html）：同样用相对资源，产物单独放 dist/android。
+  const forAndroid = mode === 'android'
   return {
-    base: forFile ? './' : '/',
+    base: forFile || forAndroid ? './' : '/',
     plugins: [vue(), webVersionFile(APP_VERSION)],
     server: {
       // 固定 IPv4：桌面壳（apps/desktop）开发态加载 http://127.0.0.1:5173，需与 Vite 监听地址一致。
@@ -57,9 +59,12 @@ export default defineConfig(({ mode }) => {
       host: '127.0.0.1',
     },
     build: {
-      outDir: forFile ? 'dist/file' : 'dist/web',
+      outDir: forFile ? 'dist/file' : forAndroid ? 'dist/android' : 'dist/web',
       sourcemap: false,
       target: 'es2022',
+      rollupOptions: forAndroid
+        ? { input: new URL('./index.android.html', import.meta.url).pathname }
+        : undefined,
     },
   }
 })

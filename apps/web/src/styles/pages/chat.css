@@ -1,0 +1,397 @@
+.chat-page {
+  display: grid;
+  grid-template-columns: var(--ec-list-width) minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  background: var(--ec-bg-canvas);
+}
+
+/* 拖拽投放覆盖层（F-06）：绝对定位覆盖整个聊天页，pointer-events:none 让事件继续落到根容器。 */
+.chat-page__drop {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ec-space-6);
+  background: var(--ec-drop-overlay);
+  border: 2px dashed var(--ec-brand-500);
+  border-radius: var(--ec-radius-panel);
+  pointer-events: none;
+}
+
+.chat-page__drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ec-space-2);
+  max-width: 360px;
+  padding: var(--ec-space-5) var(--ec-space-6);
+  text-align: center;
+  color: var(--ec-brand-600);
+  background: var(--ec-surface);
+  border-radius: var(--ec-radius-panel);
+  box-shadow: var(--ec-shadow-lg);
+}
+
+.chat-page__drop-text {
+  margin: 0;
+  font-size: var(--ec-font-size-page-title);
+  font-weight: var(--ec-font-weight-semibold);
+}
+
+.chat-page__drop-hint {
+  margin: 0;
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-secondary);
+}
+
+/* 移动端没有拖拽操作，不做投放提示。 */
+@media (max-width: 800px) {
+  .chat-page__drop {
+    display: none;
+  }
+}
+
+/* UI-01/UI-02/UI-04：801~1199 窗口（含 Electron 最小 960×640）会话列表收窄，避免挤压主区域。 */
+@media (max-width: 1199px) {
+  .chat-page {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }}
+
+/* F-36：群置顶消息条（位于顶栏与消息区之间，不参与消息滚动）。 */
+.chat-page__pinned {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ec-space-2);
+  padding: var(--ec-space-1) var(--ec-space-2) var(--ec-space-1) var(--ec-space-3);
+  background: var(--ec-brand-050);
+  border-bottom: 1px solid var(--ec-border);
+}
+
+.chat-page__pinned-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ec-space-2);
+  min-width: 0;
+  padding: var(--ec-space-1) 0;
+  color: var(--ec-brand-600);
+  font-size: var(--ec-font-size-small);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.chat-page__pinned-text {
+  overflow: hidden;
+  color: var(--ec-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-page__pinned-clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--ec-text-secondary);
+  background: none;
+  border: 0;
+  border-radius: var(--ec-radius-sm, 6px);
+  cursor: pointer;
+}
+
+.chat-page__pinned-clear:hover {
+  color: var(--ec-text-primary);
+  background: var(--ec-surface-hover);
+}
+
+.chat-page__main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 内联搜索结果点击用户：第三栏资料预览（替换聊天内容，返回后回到原会话）。 */
+.chat-page__profile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-page__profile-header {
+  display: flex;
+  flex: none;
+  gap: var(--ec-space-3);
+  align-items: center;
+  padding: var(--ec-space-3) var(--ec-space-4);
+  border-bottom: 1px solid var(--ec-border-soft);
+}
+
+.chat-page__profile-title {
+  margin: 0;
+  color: var(--ec-text-primary);
+  font-size: var(--ec-font-size-body);
+  font-weight: var(--ec-font-weight-semibold);
+}
+
+.chat-page__profile .contact-profile {
+  min-height: 0;
+}
+
+/* 聊天主区内容行：消息/输入区占剩余宽度，群成员面板固定宽度并列在右侧。 */
+.chat-page__content {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.chat-page__chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  /* 渐变上移到顶栏以下的整块聊天容器：typing 预留区、消息区、输入区共用同一背景，
+     消除原来因 .message-list 独占渐变而在顶栏下方产生的浅色缝隙。 */
+  background: var(--ec-chat-gradient);
+}
+
+/* 底部输入区容器：为悬浮 Emoji 面板提供定位基准（面板绝对定位，不占文档流高度）。 */
+.chat-page__composer {
+  position: relative;
+  flex: none;
+}
+
+/* F-40：多选操作条（选择时替换输入区；固定在消息区底部，不覆盖消息）。 */
+.chat-page__selection-bar {
+  display: flex;
+  flex: none;
+  gap: var(--ec-space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--ec-space-3) var(--ec-space-4);
+  padding-bottom: calc(var(--ec-space-3) + env(safe-area-inset-bottom, 0px));
+  background: var(--ec-surface);
+  border-top: 1px solid var(--ec-border);
+}
+
+.chat-page__selection-count {
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-secondary);
+}
+
+.chat-page__selection-actions {
+  display: flex;
+  gap: var(--ec-space-2);
+}
+
+.chat-page__selection-btn {
+  min-width: 72px;
+  height: 34px;
+  padding: 0 var(--ec-space-4);
+  color: var(--ec-text-inverse);
+  font-weight: 600;
+  background: var(--ec-brand-600);
+  border: none;
+  border-radius: var(--ec-radius-input);
+  cursor: pointer;
+}
+
+.chat-page__selection-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.chat-page__selection-btn--ghost {
+  color: var(--ec-text-secondary);
+  font-weight: 400;
+  background: transparent;
+  border: 1px solid var(--ec-border);
+}
+
+/* 悬浮表情面板：锚定在发送框上方，开合不会改变消息区高度、不挤动聊天内容。 */
+.chat-page__emoji {
+  position: absolute;
+  bottom: calc(100% + var(--ec-space-2));
+  left: var(--ec-space-4);
+  z-index: 20;
+}
+
+/* U-09：慢反馈提示走全局 .ec-state-text / .ec-state-slow，不再单独定义。 */
+
+/* U-01：切会话/首屏的伪消息骨架，行高与真实消息行接近，避免加载完成时跳动。 */
+.chat-page__loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-5);
+  padding: var(--ec-space-6) var(--ec-space-4);
+}
+
+/* 首屏历史请求失败：只留一行说明与重试入口，不再继续闪骨架。 */
+.chat-page__loading-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ec-space-2);
+}
+
+.chat-page__loading-row {
+  display: flex;
+  gap: var(--ec-space-3);
+  align-items: flex-start;
+}
+
+.chat-page__loading-row--self {
+  flex-direction: row-reverse;
+  margin-left: auto;
+}
+
+.chat-page__loading-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--ec-radius-full);
+}
+
+.chat-page__loading-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-2);
+  width: min(280px, 60%);
+}
+
+.chat-page__loading-line {
+  height: 14px;
+}
+
+.chat-page__loading-line--short {
+  width: 60%;
+}
+
+/* 预留固定高度，避免「输入中」提示出现/消失时消息列表明显跳动（M3-09）。 */
+.chat-page__typing {
+  margin: 0;
+  min-height: 18px;
+  padding: 0 var(--ec-space-4);
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-secondary);
+  line-height: 18px;
+}
+
+/* ≤800：移动单栏布局——无会话显示列表，有会话显示聊天详情（返回按钮回到列表）。 */
+@media (max-width: 800px) {
+  .chat-page {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chat-page__list {
+    width: 100%;
+    border-right: none;
+  }
+
+  .chat-page--conversation .chat-page__list {
+    display: none;
+  }
+
+  .chat-page__main {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .chat-page:not(.chat-page--conversation) .chat-page__main {
+    display: none;
+  }
+
+  /* 群成员面板在窄屏占满全宽：顶栏保留（可关闭面板/返回），聊天列让位。 */
+  .chat-page--members .chat-page__list {
+    display: none;
+  }
+
+  .chat-page__content--members .chat-page__chat {
+    display: none;
+  }
+
+  .chat-page__emoji {
+    right: var(--ec-space-3);
+    left: var(--ec-space-3);
+    width: auto;
+  }
+}
+
+/* F-18：编辑消息弹窗内的多行输入与计数。 */
+.chat-page__edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-2);
+}
+
+.chat-page__edit-input {
+  width: 100%;
+  min-height: 120px;
+  padding: var(--ec-space-2) var(--ec-space-3);
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius-input);
+  background: var(--ec-surface);
+  color: var(--ec-text-primary);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.chat-page__edit-input:focus-visible {
+  border-color: var(--ec-brand-500);
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: 1px;
+}
+
+.chat-page__edit-meta {
+  display: flex;
+  justify-content: flex-end;
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-small);
+}
+
+.chat-page__edit-error {
+  margin: 0;
+  color: var(--ec-danger);
+  font-size: var(--ec-font-size-secondary);
+}
+.chat-page__locate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ec-space-3);
+  margin: 0 var(--ec-space-4);
+  padding: var(--ec-space-2) var(--ec-space-3);
+  background: var(--ec-brand-050);
+  color: var(--ec-brand-600);
+  border-radius: var(--ec-radius-panel);
+  font-size: 12px;
+}
+
+.chat-page__inline-action {
+  flex: none;
+  padding: 4px var(--ec-space-3);
+  border: 1px solid var(--ec-brand-600);
+  border-radius: var(--ec-radius-input);
+  background: var(--ec-surface);
+  color: var(--ec-brand-600);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chat-page__inline-action:hover {
+  background: var(--ec-brand-600);
+  color: var(--ec-text-inverse);
+}

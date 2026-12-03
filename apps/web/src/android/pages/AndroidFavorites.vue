@@ -236,10 +236,26 @@ export default defineComponent({
       }
       forwardMessages.value = messages
       forwardBatchId.value += 1
+      forwardOpen.value = true
     }
 
     function batchForward(): void {
       forwardFavorites(selectedItems.value.filter((item) => item.available))
+    }
+
+    const selectedItems = computed(() =>
+      page.favorites.items.filter((item) => selected.value.includes(item.messageId)),
+    )
+
+    function onForwardClose(): void {
+      forwardOpen.value = false
+      forwardMessages.value = []
+    }
+
+    function onForwarded(): void {
+      onForwardClose()
+      cancelSelect()
+      showToast('已转发', 'success')
     }
 
     async function confirmBatchDelete(): Promise<void> {
@@ -290,6 +306,7 @@ export default defineComponent({
       onMenuKeydown,
       onForwardClose,
       onForwarded,
+      forwardOpen,
       menuForward,
       menuDelete,
       menuSelect,
@@ -302,7 +319,6 @@ export default defineComponent({
       batchForward,
       forwardMessages,
       forwardBatchId,
-      forwardOpen,
       toggleSelect,
       allSelected,
       toggleSelectAll,
@@ -505,6 +521,7 @@ export default defineComponent({
 
     <ForwardDialog
       v-if="forwardMessages.length > 0"
+      :open="forwardOpen"
       :messages="forwardMessages"
       :self-user-id="auth.user?.userId ?? ''"
       :batch-id="forwardBatchId"

@@ -46,6 +46,9 @@ export const useCallStore = defineStore('call', () => {
   const muted = ref(false)
   const cameraOff = ref(false)
   const elapsedSeconds = ref(0)
+  // 主叫侧的「远端振铃」提示：被叫离线时服务端仍会保留呼叫，这里提示等待。
+  const remoteRing = ref(false)
+  const remoteRingText = ref('')
 
   let localStream: MediaStream | null = null
   let remoteStream: MediaStream | null = null
@@ -63,6 +66,11 @@ export const useCallStore = defineStore('call', () => {
   const peerName = computed(() => snapshot.value?.peer?.displayName ?? '对方')
   const kind = computed<CallKind>(() => snapshot.value?.kind ?? 'audio')
   const elapsedText = computed(() => formatDuration(elapsedSeconds.value))
+
+  function dismissRemoteRing(): void {
+    remoteRing.value = false
+    remoteRingText.value = ''
+  }
 
   function attach(): void {
     if (attached) return
@@ -297,6 +305,9 @@ export const useCallStore = defineStore('call', () => {
     muted,
     cameraOff,
     elapsedSeconds,
+    remoteRing,
+    remoteRingText,
+    dismissRemoteRing,
     elapsedText,
     localStream: localStreamRef,
     remoteStream: remoteStreamRef,
