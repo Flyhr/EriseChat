@@ -22,7 +22,7 @@ const props = defineProps<{
   /** 当前登录用户 ID：用于单聊时找出对方昵称 */
   selfUserId?: string
   active?: boolean
-  /** 未读条数（0 或未传时不展示角标；会话被选中时由父组件传 0） */
+  /** 未读条数（0 或未传且未手标未读时不展示角标；会话被选中时由父组件传 0） */
   unread?: number
   /** 好友备注取值：返回非空时优先作为会话标题显示。 */
   remarkOf?: (userId: string) => string | undefined
@@ -94,6 +94,12 @@ const preview = computed(() => {
 
 const timeText = computed(() => formatTime(props.conversation.lastMessage?.createdAt ?? props.conversation.createdAt))
 
+// 未读角标：手标「未读」且实际已全部已读时按 1 条显示，其余沿用真实未读条数；
+// 读屏只在这种「纯手标」场景换成「已标为未读」，有真实未读时继续播报真实条数。
+const realUnread = computed(() => props.unread ?? 0)
+const badgeCount = computed(() => Math.max(realUnread.value, props.conversation.markedUnread ? 1 : 0))
+const badgeLabel = computed(() => (realUnread.value > 0 ? undefined : '已标为未读'))
+
 // 批次 B1：摘要第二层的状态来源——草稿取本机会话草稿，发送失败取待发队列里 status=failed 的条数。
 const drafts = useDraftsStore()
 const messages = useMessagesStore()
@@ -103,34 +109,127 @@ const failedCount = computed(
 )
 
 const menuOpen = ref(false)
-const moreButton = ref<HTMLButtonElement | null>(null)
+const rowRef = ref<HTMLElement | null>(null)
+const mainButton = ref<HTMLButtonElement | null>(null)
 const menuRef = ref<HTMLElement | null>(null)
 const menuPosition = ref({ top: 0, left: 0 })
 const MENU_WIDTH = 168
+const LONG_PRESS_MS = 500
 
-function toggleMenu(): void {
-  if (menuOpen.value) {
-    closeMenu(false)
-    return
-  }
-  openMenu()
+let longPressTimer: ReturnType<typeof setTimeout> | null = null
+let longPressOrigin: { x: number; y: number } | null = null
+let suppressClick = false
+// 菜单打开时点击其他元素只关闭菜单：外部 pointerdown 后吞掉紧随的一次 click，避免误入被点会话。
+let swallowNextClick = false
+let swallowResetTimer: ReturnType<typeof setTimeout> | null = null
+
+function onSwallowClick(event: MouseEvent): void {
+  if (!swallowNextClick) return
+  swallowNextClick = false
+  stopSwallowingClick()
+  event.stopPropagation()
+  event.preventDefault()
 }
 
-function openMenu(): void {
-  const rect = moreButton.value?.getBoundingClientRect()
-  if (!rect) return
-  const left = Math.max(8, Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8))
-  menuPosition.value = { top: rect.bottom + 4, left }
+function stopSwallowingClick(): void {
+  document.removeEventListener('click', onSwallowClick, true)
+  if (swallowResetTimer !== null) {
+    clearTimeout(swallowResetTimer)
+    swallowResetTimer = null
+  }
+}
+
+function swallowNextOutsideClick(): void {
+  swallowNextClick = true
+  document.addEventListener('click', onSwallowClick, true)
+  if (swallowResetTimer !== null) clearTimeout(swallowResetTimer)
+  // 兜底：拖拽等没有跟进 click 的情况下自动失效，避免吃掉后续正常点击。
+  swallowResetTimer = setTimeout(() => {
+    swallowNextClick = false
+    stopSwallowingClick()
+  }, 600)
+}
+
+function clearLongPress(): void {
+  if (longPressTimer !== null) {
+    clearTimeout(longPressTimer)
+    longPressTimer = null
+  }
+  longPressOrigin = null
+}
+
+/** 菜单出现在指定坐标（手指 / 鼠标位置）；超出视口时向内收，底部放不下就翻到上方。 */
+function placeMenu(anchor: { x: number; y: number }): void {
+  const left = Math.max(8, Math.min(anchor.x, window.innerWidth - MENU_WIDTH - 8))
+  menuPosition.value = { top: anchor.y + 8, left }
   menuOpen.value = true
   void nextTick(() => {
+    const rect = menuRef.value?.getBoundingClientRect()
+    if (rect && rect.bottom > window.innerHeight - 8) {
+      menuPosition.value = { top: Math.max(8, anchor.y - rect.height - 8), left }
+    }
     menuRef.value?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
   })
+}
+
+/** 无坐标时（键盘触发）贴当前行右侧弹出。 */
+function openMenuAt(x?: number, y?: number): void {
+  if (typeof window === 'undefined') return
+  if (typeof x === 'number' && typeof y === 'number') {
+    placeMenu({ x, y })
+    return
+  }
+  const rect = rowRef.value?.getBoundingClientRect()
+  if (!rect) return
+  placeMenu({ x: Math.max(8, rect.right - MENU_WIDTH - 8), y: rect.top + 8 })
 }
 
 function closeMenu(returnFocus = true): void {
   if (!menuOpen.value) return
   menuOpen.value = false
-  if (returnFocus) moreButton.value?.focus()
+  if (returnFocus) mainButton.value?.focus()
+}
+
+/** 触屏 / 触控笔长按 500ms 打开菜单；鼠标不走长按，仍用右键。 */
+function onRowPointerDown(event: PointerEvent): void {
+  if (event.pointerType === 'mouse') return
+  clearLongPress()
+  suppressClick = false
+  longPressOrigin = { x: event.clientX, y: event.clientY }
+  longPressTimer = setTimeout(() => {
+    longPressTimer = null
+    const origin = longPressOrigin
+    longPressOrigin = null
+    if (!origin) return
+    suppressClick = true
+    openMenuAt(origin.x, origin.y)
+  }, LONG_PRESS_MS)
+}
+
+function onRowPointerMove(event: PointerEvent): void {
+  if (!longPressOrigin) return
+  if (
+    Math.abs(event.clientX - longPressOrigin.x) > 10 ||
+    Math.abs(event.clientY - longPressOrigin.y) > 10
+  ) {
+    clearLongPress()
+  }
+}
+
+function onRowClick(): void {
+  if (suppressClick) {
+    suppressClick = false
+    return
+  }
+  emit('select', props.conversation.conversationId)
+}
+
+/** 键盘：Shift+F10 或菜单键打开同一菜单。 */
+function onMainKeydown(event: KeyboardEvent): void {
+  if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
+    event.preventDefault()
+    openMenuAt()
+  }
 }
 
 function togglePinned(): void {
@@ -158,15 +257,16 @@ function toggleMarkedUnread(): void {
   closeMenu()
 }
 
-function onContextMenu(): void {
-  openMenu()
+function onContextMenu(event: MouseEvent): void {
+  openMenuAt(event.clientX, event.clientY)
 }
 
 function onDocumentPointerDown(event: PointerEvent): void {
   if (!menuOpen.value) return
   const target = event.target as Node | null
-  if (target && (menuRef.value?.contains(target) || moreButton.value?.contains(target))) return
+  if (target && menuRef.value?.contains(target)) return
   closeMenu(false)
+  swallowNextOutsideClick()
 }
 
 function onDocumentKeyDown(event: KeyboardEvent): void {
@@ -213,15 +313,25 @@ function formatTime(timestamp: number): string {
 
 <template>
   <div
+    ref="rowRef"
     class="conversation-item"
     :class="{ 'conversation-item--active': active }"
     @contextmenu.prevent="onContextMenu"
+    @pointerdown="onRowPointerDown"
+    @pointermove="onRowPointerMove"
+    @pointerup="clearLongPress"
+    @pointercancel="clearLongPress"
+    @pointerleave="clearLongPress"
   >
     <button
+      ref="mainButton"
       type="button"
       class="conversation-item__main"
       :aria-current="active ? 'true' : undefined"
-      @click="emit('select', conversation.conversationId)"
+      aria-haspopup="menu"
+      :aria-expanded="menuOpen"
+      @click="onRowClick"
+      @keydown="onMainKeydown"
     >
       <span class="conversation-item__avatar">
         <Avatar :display-name="title" :seed="avatarName" :avatar-file-id="avatarFileId ?? undefined" :size="44" />
@@ -259,28 +369,9 @@ function formatTime(timestamp: number): string {
             role="img"
             aria-label="已置顶"
           />
-          <span
-            v-if="conversation.markedUnread"
-            class="conversation-item__marked"
-            role="img"
-            aria-label="已标为未读"
-            title="已标为未读"
-          >未读</span>
-          <UnreadBadge :count="unread" />
+          <UnreadBadge :count="badgeCount" :label="badgeLabel" />
         </span>
       </span>
-    </button>
-
-    <button
-      ref="moreButton"
-      type="button"
-      class="conversation-item__more"
-      aria-label="会话操作"
-      aria-haspopup="menu"
-      :aria-expanded="menuOpen"
-      @click.stop="toggleMenu"
-    >
-      <AppIcon name="more" :size="16" />
     </button>
 
     <Teleport to="body">
@@ -338,6 +429,11 @@ function formatTime(timestamp: number): string {
   width: 100%;
   min-height: var(--ec-row-height);
   transition: background var(--ec-transition-fast) var(--ec-ease);
+  /* 长按用于打开会话菜单，禁止原生文本选择与系统复制菜单。 */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* 悬停效果仅在鼠标精确指针设备生效，触屏不产生粘滞 hover。 */
@@ -436,17 +532,6 @@ function formatTime(timestamp: number): string {
   font-size: var(--ec-font-size-small);
 }
 
-.conversation-item__marked {
-  flex: none;
-  padding: 0 5px;
-  border: 1px solid var(--ec-brand-600);
-  border-radius: var(--ec-radius-full);
-  color: var(--ec-brand-600);
-  font-size: 10px;
-  line-height: 14px;
-  font-weight: 600;
-}
-
 .conversation-item__flags {
   display: flex;
   gap: 4px;
@@ -455,51 +540,6 @@ function formatTime(timestamp: number): string {
 
 .conversation-item__flag {
   color: var(--ec-text-tertiary);
-}
-
-.conversation-item__more {
-  display: grid;
-  flex: none;
-  place-items: center;
-  align-self: center;
-  width: 32px;
-  height: 32px;
-  margin-right: var(--ec-space-2);
-  border: none;
-  border-radius: var(--ec-radius-sm);
-  background: transparent;
-  color: var(--ec-text-tertiary);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity var(--ec-transition-fast) var(--ec-ease), background var(--ec-transition-fast) var(--ec-ease);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .conversation-item:hover .conversation-item__more,
-  .conversation-item--active .conversation-item__more {
-    opacity: 1;
-  }
-
-  .conversation-item__more:hover {
-    background: var(--ec-surface-hover);
-    color: var(--ec-text-secondary);
-  }
-}
-
-/* 键盘 Tab 到操作按钮时也可见，避免只能靠鼠标发现；焦点环与列表底色 ≥3:1。 */
-.conversation-item__more:focus-visible {
-  opacity: 1;
-  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
-  outline-offset: calc(var(--ec-focus-offset) * -1);
-}
-
-/* 触屏无 hover：操作按钮常显，保证可点（≥44×44 由 UI-04 触控规则兜底）。 */
-@media (hover: none) {
-  .conversation-item__more {
-    width: 40px;
-    height: 44px;
-    opacity: 1;
-  }
 }
 
 /* 菜单：Teleport 到 body 后用 fixed 定位，避免被会话列表滚动容器裁剪。 */

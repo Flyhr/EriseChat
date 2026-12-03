@@ -21,14 +21,8 @@ const props = withDefaults(
     avatarFileId?: string | null
     /** 当前会话是否免打扰：决定菜单里显示「消息免打扰」还是「取消免打扰」。 */
     muted?: boolean
-    /** 是否显示 1:1 语音/视频入口（仅 Windows/Android 壳的单聊，Web 浏览器不声明通话能力）。 */
-    callEnabled?: boolean
-    /** 当前会话是否已满足通话门槛（好友或双方都发过消息）；不满足时按钮置灰但仍可点，用提示告知原因。 */
-    callAllowed?: boolean
-    /** 单聊对端账号原昵称：备注改名时头像首字母/配色不跟着变（群聊留空用标题）。 */
-    avatarName?: string
   }>(),
-  { showBack: false, avatarFileId: null, muted: false, callEnabled: false, callAllowed: true, avatarName: '' },
+  { showBack: false, avatarFileId: null, muted: false },
 )
 
 const emit = defineEmits<{
@@ -37,9 +31,6 @@ const emit = defineEmits<{
   'toggle-mute': []
   back: []
   search: []
-  'call-audio': []
-  'call-video': []
-  'open-profile': []
 }>()
 
 const presenceText = computed(() => presenceLabelOf(props.peerPresence))
@@ -123,69 +114,27 @@ defineExpose({ moreButtonEl: moreButton })
         <AppIcon name="back" />
       </button>
 
-      <!-- UI-D P2：头像常驻（单聊用彩色首字母回退），在线状态改为标题下方副标题。
-           单聊时头像与名称整体可点，进入对方资料页；群聊沿用右上角「群资料」。 -->
-      <component
-        :is="isGroup ? 'div' : 'button'"
-        :class="['ec-chat-header__profile', { 'ec-chat-header__profile--static': isGroup }]"
-        :type="isGroup ? undefined : 'button'"
-        :aria-label="isGroup ? undefined : '查看对方资料'"
-        :title="isGroup ? undefined : '查看对方资料'"
-        @click="isGroup ? undefined : emit('open-profile')"
-      >
-        <Avatar
-          :display-name="title"
-          :seed="avatarName || title"
-          :avatar-file-id="avatarFileId ?? undefined"
-          :size="36"
-          class="ec-chat-header__avatar"
-        />
+      <!-- UI-D P2：头像常驻（单聊用彩色首字母回退），在线状态改为标题下方副标题。 -->
+      <Avatar
+        :display-name="title"
+        :avatar-file-id="avatarFileId ?? undefined"
+        :size="36"
+        class="ec-chat-header__avatar"
+      />
 
-        <div class="ec-chat-header__identity">
-          <h2 class="ec-chat-header__title" :title="title">{{ title }}</h2>
-          <p class="ec-chat-header__subtitle">
-            <template v-if="!isGroup">
-              <PresenceDot :online="peerPresence" />
-              <span>{{ presenceText }}</span>
-            </template>
-            <span v-else>{{ memberCount }} 人</span>
-          </p>
-        </div>
-      </component>
+      <div class="ec-chat-header__identity">
+        <h2 class="ec-chat-header__title" :title="title">{{ title }}</h2>
+        <p class="ec-chat-header__subtitle">
+          <template v-if="!isGroup">
+            <PresenceDot :online="peerPresence" />
+            <span>{{ presenceText }}</span>
+          </template>
+          <span v-else>{{ memberCount }} 人</span>
+        </p>
+      </div>
     </div>
 
     <div class="ec-chat-header__actions">
-      <!-- 1:1 通话入口（协议 §3.1）：只有 Windows/Android 壳的单聊显示。 -->
-      <button
-        v-if="callEnabled && !isGroup"
-        type="button"
-        :class="[
-          'ec-chat-header__action',
-          'ec-chat-header__icon-button',
-          { 'ec-chat-header__action--disabled': !callAllowed },
-        ]"
-        :aria-disabled="!callAllowed"
-        :title="callAllowed ? '语音通话' : '双方聊过之后才能发起通话'"
-        aria-label="发起语音通话"
-        @click="emit('call-audio')"
-      >
-        <AppIcon name="phone" />
-      </button>
-      <button
-        v-if="callEnabled && !isGroup"
-        type="button"
-        :class="[
-          'ec-chat-header__action',
-          'ec-chat-header__icon-button',
-          { 'ec-chat-header__action--disabled': !callAllowed },
-        ]"
-        :aria-disabled="!callAllowed"
-        :title="callAllowed ? '视频通话' : '双方聊过之后才能发起通话'"
-        aria-label="发起视频通话"
-        @click="emit('call-video')"
-      >
-        <AppIcon name="video" />
-      </button>
       <button
         type="button"
         class="ec-chat-header__action ec-chat-header__icon-button ec-chat-header__action--desktop"
@@ -256,34 +205,6 @@ defineExpose({ moreButtonEl: moreButton })
 
 <style scoped>
 /* UI-D P2：标题 + 状态副标题两行结构；原有横向状态样式保留给窄屏降级。 */
-.ec-chat-header__profile {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--ec-space-2);
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.ec-chat-header__profile--static {
-  cursor: default;
-}
-
-.ec-chat-header__profile:focus-visible {
-  outline: 2px solid var(--ec-focus-ring);
-  outline-offset: 2px;
-  border-radius: var(--ec-radius-panel);
-}
-
-.ec-chat-header__profile:hover .ec-chat-header__title {
-  color: var(--ec-brand-600);
-}
-
 .ec-chat-header__identity {
   display: flex;
   flex-direction: column;
@@ -384,12 +305,6 @@ defineExpose({ moreButtonEl: moreButton })
 .ec-chat-header__action:focus-visible {
   outline: var(--ec-focus-width) solid var(--ec-focus-ring);
   outline-offset: var(--ec-focus-offset);
-}
-
-/* 未满足通话门槛：置灰但仍可点，客户端用 toast 说明原因（隐藏入口会让人找不到通话）。 */
-.ec-chat-header__action--disabled {
-  cursor: not-allowed;
-  opacity: 0.38;
 }
 
 /* 「更多」菜单：相对触发按钮定位；阴影只用于浮层（批次 B1 规则）。 */

@@ -1,0 +1,83 @@
+/* Android 新建群聊独立页：整页占满布局，底部主按钮贴安全区，表单区可独立滚动。 */
+
+.new-group-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  background: var(--ec-bg-canvas);
+}
+
+.new-group-page__header {
+  display: flex;
+  flex: none;
+  gap: var(--ec-space-2);
+  align-items: center;
+  padding: var(--ec-space-2) var(--ec-space-4);
+}
+
+.new-group-page__back {
+  display: grid;
+  flex: none;
+  width: var(--ec-touch-target);
+  height: var(--ec-touch-target);
+  place-items: center;
+  border: none;
+  border-radius: var(--ec-radius-full);
+  background: transparent;
+  color: var(--ec-text-primary);
+  cursor: pointer;
+}
+
+.new-group-page__back:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.new-group-page__back:focus-visible {
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: var(--ec-focus-offset);
+}
+
+.new-group-page__title {
+  margin: 0;
+  color: var(--ec-text-primary);
+  font-size: var(--ec-font-size-page-title);
+  font-weight: var(--ec-font-weight-semibold);
+}
+
+.new-group-page__body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--ec-space-2) var(--ec-space-4) var(--ec-space-3);
+  overflow-y: auto;
+}
+
+.new-group-page__footer {
+  flex: none;
+  padding: var(--ec-space-2) var(--ec-space-4) calc(var(--ec-space-3) + var(--ec-safe-bottom));
+}
+
+.new-group-page__submit {
+  width: 100%;
+  min-height: var(--ec-touch-target);
+  border: none;
+  border-radius: var(--ec-radius-input);
+  background: var(--ec-brand-600);
+  color: var(--ec-text-inverse);
+  font-size: var(--ec-font-size-body);
+  font-weight: var(--ec-font-weight-semibold);
+  cursor: pointer;
+}
+
+.new-group-page__submit:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.new-group-page__submit:focus-visible {
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: var(--ec-focus-offset);
+}

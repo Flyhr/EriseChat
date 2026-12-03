@@ -7,6 +7,9 @@ import type { Conversation, FileContent, Message, VoiceContent } from '../types/
 
 const FORWARDABLE_TYPES = new Set(['text', 'image', 'file', 'voice'])
 
+/** 单次转发上限：弹窗与收藏页共用，超限必须先提示而不是静默截断。 */
+export const MAX_FORWARD_COUNT = 20
+
 function fileContentOf(message: Message): FileContent | null {
   const content = message.content
   if (typeof content !== 'object' || content === null) return null

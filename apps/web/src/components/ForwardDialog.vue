@@ -4,7 +4,7 @@ import AppDialog from './AppDialog.vue'
 import Avatar from './Avatar.vue'
 import EmptyState from './EmptyState.vue'
 import { conversationTitle, otherMemberOf } from '../core/conversationTitle'
-import { filterForwardTargets, forwardPreviewOf } from '../core/forward'
+import { filterForwardTargets, forwardPreviewOf, MAX_FORWARD_COUNT } from '../core/forward'
 import { resolveApiBase } from '../core/config'
 import { friendlyError } from '../core/errorMessages'
 import { getAccessToken } from '../core/http'
@@ -19,7 +19,6 @@ import type { Conversation, Message } from '../types/frames'
 // 服务端复用原 files.id 建立目标会话的新消息引用，客户端不重复上传附件。
 // 每条目标消息固定一个 clientMsgId：重试只重跑未成功的项，幂等由服务端保证。
 // 一次提交期间锁定目标会话与账号/服务器上下文；目标或上下文要变，必须显式「开始新的一批」。
-const MAX_FORWARD_COUNT = 20
 const CONTEXT_CHANGED_MESSAGE = '登录账号或服务器已变更，已停止本批转发。'
 
 interface ForwardItem {

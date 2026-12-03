@@ -1,5 +1,4 @@
-// 图标定义（UI-01，计划 §3.2 / §16.4）：统一内联 SVG 图形数据，供 AppIcon.vue 渲染。
-// 只描述图形，不含样式与业务；18px 基准、1.8 描边、currentColor。
+// 图标名称（UI-01）：只声明 AppIcon 可用的图标 key，具体图形由 AppIcon.vue 映射 Phosphor 组件。
 // 单独放 core/ 是为了类型可被其它组件/页面 import（SFC setup 块不能直接 export 类型）。
 
 export type AppIconName =
@@ -20,6 +19,8 @@ export type AppIconName =
   | 'user'
   | 'logout'
   | 'check'
+  | 'forward'
+  | 'delete'
   | 'back'
   | 'mute'
   | 'pin'
@@ -38,6 +39,10 @@ export type AppIconName =
   // 1:1 通话：语音呼叫 / 视频呼叫。
   | 'phone'
   | 'video'
+  // 收藏分类抽屉：展开 / 收起。
+  | 'caretDown'
+  // 收藏分类抽屉的小节标题图标。
+  | 'squaresFour'
   // F-35：文件消息按扩展名区分类型图标。
   | 'filePdf'
   | 'fileDoc'

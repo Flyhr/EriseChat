@@ -69,8 +69,8 @@ export function buildMessageItems(
   return items
 }
 
-/** 会话列表本地筛选类型（UI-02）：全部 / 未读 / 群聊。 */
-export type ConversationFilter = 'all' | 'unread' | 'group'
+/** 会话列表本地筛选类型（UI-02）：全部 / 未读 / 群聊 / 单聊（单聊仅 Android 四项筛选启用）。 */
+export type ConversationFilter = 'all' | 'unread' | 'group' | 'direct'
 
 /**
  * 本地筛选会话：不请求、不改顺序（沿用调用方顺序，store.sorted 已按最近消息倒序）。
@@ -89,6 +89,9 @@ export function filterConversations(
   }
   if (filter === 'group') {
     return conversations.filter((conversation) => conversation.type === 'group')
+  }
+  if (filter === 'direct') {
+    return conversations.filter((conversation) => conversation.type === 'direct')
   }
   return [...conversations]
 }

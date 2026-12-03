@@ -3,14 +3,16 @@ import { computed } from 'vue'
 
 // 未读角标（UI-01：从 ConversationItem 内联样式抽为公共组件，视觉与逻辑不变）：
 // 0/未传不渲染；1~99 原样；≥100 显示 99+。
-const props = defineProps<{ count?: number }>()
+// label 用于覆盖读屏文案：手标未读且没有真实未读时由调用方传「已标为未读」。
+const props = defineProps<{ count?: number; label?: string }>()
 
 const visible = computed(() => Boolean(props.count && props.count > 0))
-const label = computed(() => (props.count && props.count > 99 ? '99+' : String(props.count ?? 0)))
+const text = computed(() => (props.count && props.count > 99 ? '99+' : String(props.count ?? 0)))
+const ariaLabel = computed(() => props.label ?? `${props.count ?? 0} 条未读`)
 </script>
 
 <template>
-  <span v-if="visible" class="ec-unread-badge" :aria-label="`${count} 条未读`">{{ label }}</span>
+  <span v-if="visible" class="ec-unread-badge" role="img" :aria-label="ariaLabel">{{ text }}</span>
 </template>
 
 <style scoped>

@@ -38,6 +38,11 @@ const emit = defineEmits<{
   create: []
 }>()
 
+defineSlots<{
+  /** Android 快捷区（发起群聊 + 置顶会话）：仅搜索时隐藏，各筛选都显示；unreadOf 与列表同一口径。 */
+  shortcuts?: (props: { unreadOf: (conversationId: string) => number }) => unknown
+}>()
+
 const conversationsStore = useConversationsStore()
 
 // 批次 B2：离开列表（去设置/联系人）再回来时恢复滚动位置；手机单栏下列表只是隐藏，位置天然保留。
@@ -64,11 +69,15 @@ function saveListScroll(): void {
   }
 }
 
-const filters: { key: ConversationFilter; label: string }[] = [
-  { key: 'all', label: '全部' },
-  { key: 'unread', label: '未读' },
-  { key: 'group', label: '群聊' },
-]
+const filters = computed<{ key: ConversationFilter; label: string }[]>(() => {
+  const items: { key: ConversationFilter; label: string }[] = [
+    { key: 'all', label: '全部' },
+    { key: 'unread', label: '未读' },
+    { key: 'group', label: '群聊' },
+  ]
+  if (props.showDirectFilter) items.push({ key: 'direct', label: '单聊' })
+  return items
+})
 
 const visible = computed(() =>
   filterConversations(props.conversations, props.filter, conversationsStore.unreadOf),
@@ -127,6 +136,7 @@ function selectSearchUser(user: UserProfile): void {
 const emptyText = computed(() => {
   if (props.filter === 'unread') return '没有未读会话'
   if (props.filter === 'group') return '还没有群聊，到「联系人」创建群聊'
+  if (props.filter === 'direct') return '暂无单聊'
   return '还没有会话，去「联系人」搜索用户发起单聊或创建群聊'
 })
 
@@ -215,6 +225,9 @@ async function onUpdateSettings(payload: {
         <AppIcon name="plus" :size="18" />
       </button>
     </header>
+
+    <!-- Android 快捷区（发起群聊 + 置顶会话）：仅搜索时隐藏，全部/未读/群聊筛选都保持显示。 -->
+    <slot v-if="!hasKeyword" name="shortcuts" :unread-of="unreadOf" />
 
     <div v-if="!hasKeyword" class="ec-conversation-list__filters" role="tablist" aria-label="会话筛选">
       <button

@@ -1,0 +1,155 @@
+/* Android 联系人列表（Figma 03-contacts 第一小批）：仅在 Android 页面调用处生效，
+   用与消息页同一套「画布底 + 白色卡片行 + 胶囊搜索」层级，不改共用组件的默认样式。 */
+
+/* 画布底，去掉双栏分隔线（Android 单栏）。 */
+.contacts-page__list {
+  background: var(--ec-bg-canvas);
+  border-right: none;
+}
+
+.contacts-page__header {
+  height: auto;
+  padding: var(--ec-space-3) var(--ec-space-4) var(--ec-space-2);
+  border-bottom: none;
+  gap: var(--ec-space-2);
+}
+
+.contacts-page__searchbox {
+  flex: 1;
+  max-width: none;
+}
+
+/* 搜索胶囊：与消息页同一套尺寸与表面（44px 触控高度、左置图标由 leading-icon 提供）。 */
+.contacts-page__searchbox :deep(.n-input) {
+  height: var(--ec-touch-target);
+  padding-inline: var(--ec-space-3);
+  border: 1px solid var(--ec-border-soft);
+  background: var(--ec-surface);
+  box-shadow: var(--ec-shadow-sm);
+}
+
+.contacts-page__searchbox:focus-within :deep(.n-input) {
+  border-color: var(--ec-brand-500);
+}
+
+.contacts-page__searchbox :deep(.n-input__input-el) {
+  font-size: var(--ec-font-size-body);
+}
+
+/* 新建群聊：与搜索同高的圆形按钮，白色表面 + 细描边。 */
+.contacts-page__new-group {
+  width: var(--ec-touch-target);
+  height: var(--ec-touch-target);
+  border-color: var(--ec-border-soft);
+  color: var(--ec-text-primary);
+}
+
+/* 页签沿用消息页筛选胶囊的形态：未选中白底描边，选中品牌底白字。 */
+.contacts-page__tabs {
+  gap: var(--ec-space-3);
+  padding: var(--ec-space-1) var(--ec-space-4) var(--ec-space-2);
+}
+
+.contacts-page__tab {
+  min-height: var(--ec-touch-target);
+  padding: 0 var(--ec-space-4);
+  border: 1px solid var(--ec-border-soft);
+  background: var(--ec-surface);
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-secondary);
+}
+
+.contacts-page__tab--active {
+  border-color: var(--ec-brand-600);
+  background: var(--ec-brand-600);
+  color: var(--ec-text-inverse);
+  font-weight: var(--ec-font-weight-semibold);
+}
+
+.contacts-page__tab--active .contacts-page__tab-badge {
+  background: var(--ec-surface);
+  color: var(--ec-nav-item-hover-text);
+}
+
+.contacts-page__section {
+  gap: var(--ec-space-1);
+  padding: var(--ec-space-1) var(--ec-space-2) var(--ec-space-4);
+}
+
+.contacts-page__group {
+  margin: 0;
+  padding: var(--ec-space-2) var(--ec-space-2) var(--ec-space-1);
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-small);
+  font-weight: var(--ec-font-weight-medium);
+}
+
+.contacts-page__results {
+  gap: 0;
+}
+
+/* 好友行：白色卡片、无分隔线，头像 40、名称 15、状态行 13；行高交给共用移动端样式，
+   便于跟随 --ec-density 的紧凑设置。 */
+.contacts-page__result {
+  width: 100%;
+  margin: 0 0 var(--ec-space-2);
+  padding: var(--ec-space-2) var(--ec-space-3);
+  border: none;
+  border-radius: var(--ec-radius-panel);
+  background: var(--ec-surface);
+  gap: var(--ec-space-3);
+}
+
+.contacts-page__result--active {
+  background: var(--ec-row-active-bg);
+}
+
+.contacts-page__result-name {
+  gap: var(--ec-space-1);
+  min-width: 0;
+  font-size: 15px;
+  font-weight: var(--ec-font-weight-medium);
+}
+
+/* 备注可能很长：名称与邮箱都单行省略，行高稳定在 68px。 */
+.contacts-page__result-label,
+.contacts-page__result-email {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.contacts-page__result-email {
+  font-size: var(--ec-font-size-small);
+  color: var(--ec-text-tertiary);
+}
+
+.contacts-page__result-status {
+  flex: none;
+  margin-left: auto;
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-small);
+}
+
+/* 好友申请：与好友行同一卡片层级，按钮保持 32px 高。 */
+.contacts-page__requests {
+  gap: 0;
+}
+
+.contacts-page__request {
+  margin: 0 0 var(--ec-space-2);
+  padding: var(--ec-space-3);
+  border: none;
+  border-radius: var(--ec-radius-panel);
+  background: var(--ec-surface);
+}
+
+.contacts-page__request-btn {
+  height: 32px;
+  padding: 0 var(--ec-space-3);
+}
+
+.contacts-page__hint {
+  padding: var(--ec-space-2);
+}

@@ -59,11 +59,12 @@ export const useFavoritesStore = defineStore('favorites', () => {
     listRevision += 1
   }
 
-  /** 撤回/失去权限：立即隐藏旧内容（即使后续刷新失败也不继续展示）。 */
+  /** 撤回/失去权限：立即隐藏旧内容（即使后续刷新失败也不继续展示）。已保存快照的条目不受影响。 */
   function markUnavailable(messageId: string): void {
     bumpListRevision()
     const index = items.value.findIndex((item) => item.messageId === messageId)
     if (index < 0) return
+    if (items.value[index].snapshot) return
     const next = items.value.slice()
     next[index] = { ...next[index], available: false, message: null }
     items.value = next
@@ -74,17 +75,19 @@ export const useFavoritesStore = defineStore('favorites', () => {
     bumpListRevision()
     const removed = new Set(conversationIds)
     items.value = items.value.map((item) =>
-      removed.has(item.conversationId) ? { ...item, available: false, message: null } : item,
+      !item.snapshot && removed.has(item.conversationId)
+        ? { ...item, available: false, message: null }
+        : item,
     )
   }
 
-  /** 原消息编辑：更新已缓存的快照（不可用条目保持不可用）。 */
+  /** 原消息编辑：只同步旧记录（无快照）的正文；快照保留收藏当时的原文。 */
   function applyEdited(frame: Extract<ServerFrame, { type: 'message.edited' }>): void {
     bumpListRevision()
     const index = items.value.findIndex((item) => item.messageId === frame.messageId)
     if (index < 0) return
     const item = items.value[index]
-    if (!item.available || !item.message) return
+    if (item.snapshot || !item.available || !item.message) return
     const next = items.value.slice()
     next[index] = {
       ...item,

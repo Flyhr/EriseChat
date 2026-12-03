@@ -67,7 +67,7 @@
 | `sync.response` | S→C | 补拉响应 | 每会话每批 ≤200 条 |
 | `conv.list` | 双向 | 会话列表 | C→S 请求 / S→C 返回全量 |
 | `conv.updated` | S→C | 会话变更推送 | 新建、标题/公告/群头像变更、群置顶消息变更、成员、最新消息变化 |
-| `read.update` | C→S | 上报已读游标 | 打开会话滚到底部时上报 |
+| `read.update` | C→S | 上报已读游标 | 打开会话时上报（落点停在首条未读也算）；会话内新消息贴底后推进 |
 | `read.updated` | S→C | 已读广播 | 单聊推对方成员；本人其他连接也同步（多端已读） |
 | `typing` | 双向 | 正在输入 | 3 秒节流，不落库 |
 | `presence` | S→C | 在线状态 | 有共同会话或好友关系 |
@@ -460,7 +460,7 @@ batch 对象：
 |---|---|---|---|
 | `type` | string | 是 | 固定 `read.update` |
 | `conversationId` | string | 是 | 会话 ID |
-| `lastReadSeq` | integer | 是 | 已读到的最新序号（打开会话滚到底部时上报） |
+| `lastReadSeq` | integer | 是 | 已读到的最新序号（打开会话时上报，含落点停在首条未读；会话内新消息需滚到底部） |
 
 `read.updated`（S→C）：
 
@@ -935,3 +935,4 @@ S→C: {"type":"sync.response","reqId":"s2","hasMore":false,"batches":[{"convers
 | v1（离线可呼叫与回铃音） | 2026-11-17 | 被叫完全离线不再立即 `CALL_UNAVAILABLE`：照常建立通话并振铃 60 秒，被叫在此期间上线会补发 `call.incoming`；`call.state` 新增可选 `direction`（`outgoing` / `incoming`），主叫重连不再误显示来电界面；客户端新增本地回铃音（仅主叫、无协议影响）；`CALL_UNAVAILABLE` 保留但当前不再触发；`protocolVersion` 仍为 1 |
 | v1（陌生人通话门槛） | 2026-11-17 | 新增通话门槛：好友直接放行；非好友需双方各在该单聊发过至少一条普通消息，否则 `call.invite` 回 `CALL_FORBIDDEN`（403）；新增 `GET /api/calls/can-call/{conversationId}` 供客户端预判并置灰入口；帧格式与 `protocolVersion` 不变 |
 | v1（联系人资料页） | 2026-11-17 | 新增 `GET /api/users/{userId}`（仅互为好友或存在共同会话时可见，含邮箱；不存在与无权查看统一 404）；聊天顶栏头像与名称可点进入资料页，展示邮箱、成为好友时间、拉黑/解除拉黑与头像大图；搜索接口仍不下发他人邮箱；`protocolVersion` 仍为 1 |
+| v1（打开会话即已读） | 2026-11-21 | `read.update` 上报时机由「滚到底部」改为「打开会话即上报」：落点停在首条未读也视为已读，未读角标随之清除；未读起点不在已加载范围或处于定位窗口时不推进；会话内新收到消息仍需贴底才推进。帧与字段不变，`protocolVersion` 仍为 1 |

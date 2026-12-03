@@ -4,8 +4,11 @@ import {
   PhArrowLeft,
   PhBell,
   PhBellSlash,
+  PhCaretDown,
   PhChatCircleDots,
   PhCheck,
+  PhShareFat,
+  PhTrash,
   PhDotsThree,
   PhDownloadSimple,
   PhFileText,
@@ -34,6 +37,7 @@ import {
   PhShieldCheck,
   PhSignOut,
   PhSmiley,
+  PhSquaresFour,
   PhStar,
   PhUser,
   PhUsersThree,
@@ -58,11 +62,15 @@ const ICONS: Record<AppIconName, Component> = {
   emoji: PhSmiley,
   close: PhX,
   more: PhDotsThree,
+  caretDown: PhCaretDown,
+  squaresFour: PhSquaresFour,
   send: PhPaperPlaneTilt,
   download: PhDownloadSimple,
   user: PhUser,
   logout: PhSignOut,
   check: PhCheck,
+  forward: PhShareFat,
+  delete: PhTrash,
   back: PhArrowLeft,
   mute: PhBellSlash,
   pin: PhPushPin,
@@ -87,7 +95,15 @@ const ICONS: Record<AppIconName, Component> = {
   fileImage: PhFileImage,
 }
 
-const props = withDefaults(defineProps<{ name: AppIconName; size?: number }>(), { size: 18 })
+const props = withDefaults(
+  defineProps<{
+    name: AppIconName
+    size?: number
+    // 个别图标（如 16px 的箭头）在 regular 下笔画偏细，可按需换粗一档。
+    weight?: 'thin' | 'light' | 'regular' | 'bold' | 'fill' | 'duotone'
+  }>(),
+  { size: 18, weight: 'regular' },
+)
 const icon = computed(() => ICONS[props.name])
 </script>
 
@@ -95,7 +111,7 @@ const icon = computed(() => ICONS[props.name])
   <component
     :is="icon"
     :size="size"
-    weight="regular"
+    :weight="weight"
     class="ec-icon"
     aria-hidden="true"
     focusable="false"

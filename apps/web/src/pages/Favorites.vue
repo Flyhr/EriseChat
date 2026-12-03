@@ -129,9 +129,6 @@ onMounted(() => {
           {{ favorites.count }} 条收藏（同步到当前账号）
         </p>
       </div>
-      <button class="favorites-page__refresh" type="button" :disabled="refreshing" @click="refresh">
-        {{ refreshing ? '刷新中…' : '刷新' }}
-      </button>
     </header>
 
     <div v-if="favorites.legacyCount > 0" class="favorites-page__legacy">
@@ -147,6 +144,9 @@ onMounted(() => {
         {{ favorites.importing ? '导入中…' : '导入到当前服务器' }}
       </button>
     </div>
+
+    <!-- 分类栏不能插进下面的 v-if / v-else-if 链，否则会把列表整段吃掉。 -->
+    <FavoriteFilters v-if="favorites.loaded && favorites.count > 0" v-model="filterKind" />
 
     <p v-if="!favorites.loaded && favorites.loading" class="favorites-page__loading">正在读取收藏…</p>
 
@@ -164,14 +164,28 @@ onMounted(() => {
       description="在消息上右键（移动端长按）打开操作菜单，点击「收藏」即可保存到当前账号。"
     />
 
+    <EmptyState
+      v-else-if="filterKind !== 'all' && visibleItems.length === 0"
+      icon="star"
+      title="该分类下还没有收藏"
+      description="换个分类试试。"
+    />
+
     <ul v-else class="favorites-page__list">
       <li
-        v-for="item in favorites.items"
+        v-for="item in visibleItems"
         :key="item.messageId"
         class="favorite-item"
         :class="{ 'favorite-item--unavailable': !item.available }"
       >
-        <div class="favorite-item__main">
+        <div
+          class="favorite-item__main"
+          role="button"
+          tabindex="0"
+          @click="openDetail(item)"
+          @keydown.enter.prevent="openDetail(item)"
+          @keydown.space.prevent="openDetail(item)"
+        >
           <Avatar
             :display-name="item.available ? item.senderName : '?'"
             :avatar-file-id="item.senderAvatarFileId ?? undefined"
@@ -209,6 +223,13 @@ onMounted(() => {
         </div>
       </li>
     </ul>
+
+    <FavoriteDetailDialog
+      v-if="detailItem"
+      :item="detailItem"
+      @close="closeDetail"
+      @deleted="closeDetail"
+    />
 
     <AppDialog
       :open="pendingDelete !== null"

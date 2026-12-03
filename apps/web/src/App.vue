@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import ToastBridge from './components/ToastBridge.vue'
-import MobileTabBar from './components/MobileTabBar.vue'
 import SearchDialog from './components/SearchDialog.vue'
 import IncomingCallDialog from './components/IncomingCallDialog.vue'
 import CallOverlay from './components/CallOverlay.vue'
-import SideNav from './components/SideNav.vue'
 import { chatWs, type WsState } from './core/ws'
 import {
   consumeDesktopNotificationClick,
@@ -36,11 +34,11 @@ import { useSettingsStore } from './stores/settings'
 import { useSearchStore } from './stores/search'
 import { useCallStore } from './stores/call'
 import { useVisualViewport } from './core/useVisualViewport'
+import { bottomNavHidden } from './core/bottomNav'
 import { NConfigProvider, NMessageProvider } from 'naive-ui'
 import { ecThemeOverridesFor } from './core/theme'
 
-// 根组件（UI-01 布局壳）：/login 使用 blank 布局（全屏，无导航）；
-// 其余路由为「左侧一级导航 + 内容区」外壳，页面自身负责内部滚动。
+// 根组件负责主题、连接、前后台切换和全局浮层。导航由各端布局负责。
 // 全局连接横幅按 WS 状态提示断线/重连；在线状态（M3-09）全局订阅。
 // F-01：系统通知点击后按会话 ID 打开对应会话；F-02：全局未读数同步到桌面壳（托盘/任务栏）。
 const route = useRoute()
@@ -53,6 +51,7 @@ const presence = usePresenceStore()
 const settings = useSettingsStore()
 const search = useSearchStore()
 const call = useCallStore()
+const props = defineProps<{ layout: Component }>()
 // UI-04 批次3：软键盘适配（只读可视高度，键盘弹出时隐藏底部导航并收紧外壳高度）。
 const { keyboardOpen } = useVisualViewport()
 const wsState = ref<WsState>(chatWs.state)
@@ -62,13 +61,18 @@ let unsubscribeBackgroundClick: (() => void) | null = null
 
 const isBlankLayout = computed(() => route.meta.layout === 'blank')
 
-// UI-04：移动端底部导航仅在 ≤800 显示（组件内 CSS 控制），进入会话详情时隐藏，
-// 把完整高度留给聊天区；登录页（blank 布局）不显示。
+// 会话详情把完整高度留给聊天区，登录和邀请布局也没有导航；Android 的新建群聊页同属二级页。
 const isConversationDetail = computed(() => {
   const conversationId = route.params.conversationId
   return route.name === 'chat' && typeof conversationId === 'string' && conversationId.length > 0
 })
-const showMobileTabBar = computed(() => auth.isLoggedIn && !isBlankLayout.value && !isConversationDetail.value)
+const isAndroidSubPage = computed(
+  () => route.name === 'new-group' || route.name === 'favorite-detail',
+)
+const showBottomNav = computed(
+  () =>
+    auth.isLoggedIn && !isBlankLayout.value && !isConversationDetail.value && !isAndroidSubPage.value,
+)
 
 /** F-01：点击系统通知打开对应会话；已在该会话时不重复跳转。 */
 function openConversationFromNotification(conversationId: string): void {
@@ -336,13 +340,7 @@ function reconnect(): void {
     <div class="ec-app-root" :class="{ 'ec-app-root--keyboard': keyboardOpen }">
       <ConnectionBanner v-if="auth.isLoggedIn" :state="wsState" @reconnect="reconnect" />
       <RouterView v-if="isBlankLayout" />
-      <div v-else class="ec-app-shell">
-        <SideNav />
-        <main class="ec-app-main">
-          <RouterView />
-        </main>
-        <MobileTabBar v-if="showMobileTabBar && !keyboardOpen" />
-      </div>
+      <component :is="props.layout" v-else :show-bottom-nav="showBottomNav && !keyboardOpen && !bottomNavHidden" />
       <!-- 轻提示由 ToastBridge 经 NMessageProvider 统一渲染。 -->
       <!-- F-11：消息搜索面板（全局单例，左导航/聊天顶栏/移动端列表共用）。 -->
       <SearchDialog />
@@ -364,37 +362,20 @@ function reconnect(): void {
   overflow: hidden;
 }
 
-.ec-app-shell {
-  display: grid;
-  flex: 1;
-  grid-template-columns: auto minmax(0, 1fr);
-  min-height: 0;
+html[data-ec-ui='android'] .ec-app-root {
+  padding-top: var(--ec-safe-top);
 }
 
-.ec-app-main {
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-/* ≤800（UI-04）：单列外壳 + 底部导航行；主导航 SideNav 由自身媒体查询隐藏。 */
 @media (max-width: 800px) {
   .ec-app-root {
-    /* UI-05 修复：Android 15+ edge-to-edge 下 WebView 绘制到状态栏区域，
-       为系统状态栏（时间/信号）留出安全区，避免页面标题被遮挡。 */
     padding-top: var(--ec-safe-top);
-  }
-
-  .ec-app-shell {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
   }
 }
 
 /* UI-D P3：≥1200 桌面把应用收为一张浮起卡片（参考图 01~07 的外层画布）。
    1200 以下保持全屏，避免影响窄桌面、Electron 最小窗口与移动端安全区。 */
 @media (min-width: 1200px) {
-  .ec-app-root {
+  html[data-ec-ui='web'] .ec-app-root {
     height: calc(var(--ec-vvh, 100dvh) - 24px);
     margin: 12px;
     border: 1px solid var(--ec-border);

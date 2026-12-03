@@ -458,6 +458,11 @@ export interface FavoriteItem {
   available: boolean
   favoritedAt: number
   message: Message | null
+  /**
+   * 正文来自写入时保存的快照（服务端 2026-11-23 追加）。
+   * true 时客户端不得因原消息撤回、编辑或退群改写该条目；缺省表示升级前的旧记录。
+   */
+  snapshot?: boolean
 }
 
 /** 个人收藏变更推送（F-38，protocol §4.10）：只推本人连接，收到后重新拉取列表。 */

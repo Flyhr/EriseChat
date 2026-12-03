@@ -1,0 +1,321 @@
+/* Android 收藏页：浅色沿用画板的柔和渐变，列表为紧凑行；只在 Android 调用处生效。 */
+.favorites-page {
+  position: relative;
+  min-height: 100%;
+  padding: 0 0 var(--ec-space-4);
+  background: var(--ec-bg-canvas);
+}
+
+/* 渐变背板固定在视口上：页面内容与底栏周边共用一张连续背景，滚动时不跟着走。 */
+.favorites-page::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(72% 52% at 0% 0%, #f4c9e4 0%, rgb(244 201 228 / 0%) 68%),
+    radial-gradient(66% 46% at 100% 0%, #d8dfff 0%, rgb(216 223 255 / 0%) 66%),
+    radial-gradient(96% 56% at 45% 40%, #e3efff 0%, rgb(227 239 255 / 0%) 78%),
+    radial-gradient(96% 62% at 100% 100%, #cdeee0 0%, rgb(205 238 224 / 0%) 70%),
+    linear-gradient(180deg, #fafbff 0%, #eaf2fc 100%);
+}
+
+.favorites-page > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 深色沿用主题画布色，不叠加渐变。 */
+html[data-ec-theme='dark'] .favorites-page::before {
+  display: none;
+}
+
+/* 搜索入口：与消息页、联系人页同一胶囊规格（44px、左侧图标、品牌聚焦描边），表面改为半透明以透出渐变。 */
+.favorites-page__search {
+  padding: var(--ec-space-2) var(--ec-space-4);
+}
+
+.favorites-page__search :deep(.n-input) {
+  height: var(--ec-touch-target);
+  padding-inline: var(--ec-space-3);
+  border: 1px solid rgb(255 255 255 / 78%);
+  background: rgb(255 255 255 / 66%);
+  box-shadow: 0 6px 18px rgb(31 51 92 / 6%);
+  backdrop-filter: blur(14px) saturate(120%);
+}
+
+.favorites-page__search:focus-within :deep(.n-input) {
+  border-color: var(--ec-brand-500);
+  background: rgb(255 255 255 / 82%);
+}
+
+.favorites-page__search :deep(.n-input__input-el) {
+  font-size: var(--ec-font-size-body);
+}
+
+html[data-ec-theme='dark'] .favorites-page__search :deep(.n-input) {
+  border-color: var(--ec-border-soft);
+  background: rgb(22 34 58 / 68%);
+}
+
+html[data-ec-theme='dark'] .favorites-page__search:focus-within :deep(.n-input) {
+  background: rgb(22 34 58 / 84%);
+}
+
+/* 多选工具条：取消 / 已选数量 / 批量转发 / 批量删除。 */
+.favorites-page__selection {
+  display: flex;
+  align-items: center;
+  gap: var(--ec-space-1);
+  padding: var(--ec-space-2) var(--ec-space-4);
+}
+
+.favorites-page__selection-text,
+.favorites-page__selection-icon {
+  height: var(--ec-touch-target);
+  padding: 0 var(--ec-space-3);
+  border: none;
+  border-radius: var(--ec-radius-full);
+  background: transparent;
+  color: var(--ec-brand-600);
+  font-size: 14px;
+}
+
+.favorites-page__selection-icon {
+  display: grid;
+  width: var(--ec-touch-target);
+  padding: 0;
+  place-items: center;
+  color: var(--ec-text-secondary);
+}
+
+.favorites-page__selection-text:hover,
+.favorites-page__selection-icon:hover:not(:disabled) {
+  background: var(--ec-surface-hover);
+}
+
+.favorites-page__selection-icon--danger {
+  color: var(--ec-danger);
+}
+
+.favorites-page__selection-icon:disabled {
+  color: var(--ec-disabled);
+  cursor: default;
+}
+
+.favorites-page__selection-count {
+  flex: 1;
+  color: var(--ec-text-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.favorites-page__legacy,
+.favorites-page__retry {
+  margin: 0 var(--ec-space-4) var(--ec-space-3);
+}
+
+.favorites-page__loading {
+  padding: 0 var(--ec-space-4);
+}
+
+.favorites-page__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0 var(--ec-space-4);
+  list-style: none;
+}
+
+/* 紧凑行：无卡片底与阴影，圆头像 + 标题 + 单行摘要（参考画板 04-favorites）。 */
+.favorite-item {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: var(--ec-space-2);
+  padding: 10px 0;
+  border: none;
+  border-radius: var(--ec-radius-panel);
+  background: transparent;
+  box-shadow: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.favorite-item--selected {
+  margin-inline: calc(-1 * var(--ec-space-2));
+  padding-inline: var(--ec-space-2);
+  background: var(--ec-row-active-bg);
+}
+
+/* 键盘/读屏的操作入口：视觉隐藏但可聚焦，聚焦时展开成可见按钮，不挤压卡片内容。 */
+.favorite-item__more {
+  position: absolute;
+  top: var(--ec-space-2);
+  right: var(--ec-space-2);
+  display: grid;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: none;
+  overflow: hidden;
+  clip-path: inset(50%);
+  background: transparent;
+  color: transparent;
+  cursor: pointer;
+}
+
+.favorite-item__more:focus-visible {
+  width: 44px;
+  height: 44px;
+  clip-path: none;
+  overflow: visible;
+  place-items: center;
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-surface-hover);
+  color: var(--ec-text-secondary);
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: var(--ec-focus-offset);
+}
+
+/* 多选时改为横排：勾选圆点落在卡片左侧，正文仍占满剩余宽度（竖排 + 居中会把内容挤到卡片外）。 */
+.favorite-item--selecting {
+  flex-direction: row;
+  align-items: center;
+  cursor: pointer;
+}
+
+.favorite-item__check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-surface);
+  color: var(--ec-text-inverse);
+}
+
+.favorite-item__check--on {
+  border-color: var(--ec-brand-600);
+  background: var(--ec-brand-600);
+}
+
+.favorite-item__main {
+  flex: 1;
+  align-items: center;
+  gap: var(--ec-space-3);
+  min-width: 0;
+}
+
+.favorite-item__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+/* 标题行：发送者昵称，单行省略。 */
+.favorite-item__title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ec-text-primary);
+  font-size: 15px;
+  font-weight: var(--ec-font-weight-semibold);
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 摘要行：单行正文/媒体提示，颜色压到次级。 */
+.favorite-item__summary {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ec-text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 不可用条目：只保留「原消息不可用」与删除入口，避免展示已失效的发送者与摘要。 */
+.favorite-item__main--unavailable {
+  align-items: center;
+  gap: var(--ec-space-3);
+}
+
+.favorite-item__unavailable-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--ec-radius-full);
+  background: rgb(255 255 255 / 55%);
+  color: var(--ec-text-tertiary);
+}
+
+html[data-ec-theme='dark'] .favorite-item__unavailable-icon {
+  background: var(--ec-surface-hover);
+}
+
+.favorite-item__unavailable {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-small);
+}
+
+/* 长按菜单：贴手指位置弹出，屏幕边缘自动夹取。 */
+.favorite-menu {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 132px;
+  padding: var(--ec-space-1);
+  border: 1px solid var(--ec-border-soft);
+  border-radius: var(--ec-radius-panel);
+  background: var(--ec-surface);
+  box-shadow: var(--ec-shadow-md);
+}
+
+.favorite-menu__item {
+  height: var(--ec-touch-target);
+  padding: 0 var(--ec-space-3);
+  border: none;
+  border-radius: var(--ec-radius-sm);
+  background: transparent;
+  color: var(--ec-text-primary);
+  font-size: 14px;
+  text-align: left;
+}
+
+.favorite-menu__item:hover:not(:disabled),
+.favorite-menu__item:active:not(:disabled) {
+  background: var(--ec-surface-hover);
+}
+
+.favorite-menu__item:disabled {
+  color: var(--ec-disabled);
+}
+
+.favorite-menu__item--danger {
+  color: var(--ec-danger);
+}
+
+.favorite-menu__item:focus-visible {
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: var(--ec-focus-offset);
+}

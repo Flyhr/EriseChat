@@ -4,9 +4,8 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { callsApi } from '../api/calls'
 import { callClient, type CallPhase, type CallSnapshot } from '../core/call'
-import { ringtone } from '../core/ringtone'
 import { showToast } from '../core/toast'
-import type { CallKind, CallPeer } from '../types/frames'
+import type { CallKind } from '../types/frames'
 
 /** 通话媒体在界面上的阶段。 */
 export type MediaPhase = 'idle' | 'preparing' | 'waiting' | 'connected' | 'failed'
@@ -33,25 +32,12 @@ async function loadIceServers(): Promise<RTCIceServer[]> {
 
 /** 服务端拒绝呼叫时的用户可见说明（错误码见 protocol.md §5.1）。 */
 const CALL_ERROR_TEXT: Record<string, string> = {
+  CALL_UNAVAILABLE: '对方暂时无法接听',
   CALL_BUSY: '对方正在通话中',
   CALL_FORBIDDEN: '无法呼叫该用户',
   CALL_NOT_FOUND: '通话已结束',
   CALL_UNSUPPORTED: '当前会话不支持通话',
 }
-
-/** 结束提示按主被叫区分：被叫不该看到「对方未接听 / 对方已拒绝」这类主叫视角的文案。 */
-function endTextFor(reason: string, callerSide: boolean): string {
-  if (reason === 'declined') return callerSide ? '对方已拒绝' : ''
-  if (reason === 'timeout') return callerSide ? '对方未接听' : '未接来电'
-  if (reason === 'answered_elsewhere') return '已在其他设备接听'
-  if (reason === 'disconnected') return '通话连接中断'
-  if (reason === 'failed') return '通话未能建立'
-  // canceled：主叫自己取消、被叫收到「对方已取消」；completed 等本地主动挂断不提示。
-  return reason === 'canceled' && !callerSide ? '对方已取消' : ''
-}
-
-/** 断线宽限：与服务端 Call:DisconnectGraceSeconds 保持一致。 */
-const DISCONNECT_GRACE_MS = 10_000
 
 export const useCallStore = defineStore('call', () => {
   const snapshot = ref<CallSnapshot | null>(null)
@@ -60,19 +46,14 @@ export const useCallStore = defineStore('call', () => {
   const muted = ref(false)
   const cameraOff = ref(false)
   const elapsedSeconds = ref(0)
-  /** 本端不能接听时的来电提示（Web/旧客户端）：只展示“请在其他设备接听”。 */
-  const remoteRing = ref<{ peer: CallPeer; kind: CallKind } | null>(null)
 
   let localStream: MediaStream | null = null
   let remoteStream: MediaStream | null = null
   let peer: RTCPeerConnection | null = null
   let timer: ReturnType<typeof setInterval> | null = null
-  let disconnectTimer: ReturnType<typeof setTimeout> | null = null
   let pendingIce: RTCIceCandidateInit[] = []
   let pendingRemoteSdp: { type: 'offer' | 'answer'; sdp: string } | null = null
   let attached = false
-  /** 本端最近一次通话的角色（快照清空后仍保留，用于结束提示文案）。 */
-  let lastDirection: 'outgoing' | 'incoming' = 'outgoing'
   const localStreamRef = ref<MediaStream | null>(null)
   const remoteStreamRef = ref<MediaStream | null>(null)
 
@@ -82,12 +63,6 @@ export const useCallStore = defineStore('call', () => {
   const peerName = computed(() => snapshot.value?.peer?.displayName ?? '对方')
   const kind = computed<CallKind>(() => snapshot.value?.kind ?? 'audio')
   const elapsedText = computed(() => formatDuration(elapsedSeconds.value))
-  const remoteRingText = computed(() => {
-    const ring = remoteRing.value
-    if (!ring) return ''
-    const name = ring.peer.displayName || '有用户'
-    return `${name} 发起${ring.kind === 'video' ? '视频' : '语音'}通话，请在 Windows 或 Android 客户端接听`
-  })
 
   function attach(): void {
     if (attached) return
@@ -95,38 +70,17 @@ export const useCallStore = defineStore('call', () => {
     callClient.bindMedia({
       onSdp: (payload) => handleRemoteSdpSync(payload),
       onIce: (candidate) => void handleRemoteIce(candidate),
-      onUnsupportedIncoming: (info) => {
-        remoteRing.value = info
-      },
-      onUnsupportedIncomingEnded: () => {
-        remoteRing.value = null
-      },
       onEnded: (reason) => {
         cleanup(reason)
         // 呼叫被服务端拒绝时给出明确提示，避免界面一直停在「正在呼叫」。
         if (reason.startsWith('error:')) {
           errorMessage.value = CALL_ERROR_TEXT[reason.slice(6)] ?? '通话未能建立'
           showToast(errorMessage.value, 'error')
-          return
-        }
-        const endedText = endTextFor(reason, lastDirection === 'outgoing')
-        if (endedText) {
-          showToast(endedText, reason === 'failed' || reason === 'disconnected' ? 'error' : 'info')
         }
       },
     })
     callClient.subscribe((next) => {
       snapshot.value = next
-      // 记住本端角色：结束时快照已清空，提示文案要靠它区分主被叫。
-      if (next) {
-        lastDirection = next.direction
-      }
-      // 回铃音只在主叫振铃阶段响：接通、结束或被叫侧都不响。
-      if (next?.phase === 'outgoing') {
-        ringtone.start()
-      } else {
-        ringtone.stop()
-      }
       if (!next) {
         cleanup('ended')
       }
@@ -137,7 +91,6 @@ export const useCallStore = defineStore('call', () => {
   async function startCall(conversationId: string, callKind: CallKind): Promise<void> {
     if (snapshot.value) return
     attach()
-    remoteRing.value = null
     errorMessage.value = ''
     mediaPhase.value = 'preparing'
     callClient.invite(conversationId, callKind)
@@ -247,29 +200,12 @@ export const useCallStore = defineStore('call', () => {
     connection.onconnectionstatechange = () => {
       const state = connection.connectionState
       if (state === 'connected') {
-        clearDisconnectTimer()
         mediaPhase.value = 'connected'
         callClient.sendConnected()
         startTimer()
-        return
-      }
-      if (state === 'disconnected') {
-        // 弱网抖动很常见：先尝试 ICE 重启，10 秒内没恢复才挂断（与服务端宽限一致）。
-        void connection.restartIce()
-        if (!disconnectTimer) {
-          disconnectTimer = setTimeout(() => {
-            disconnectTimer = null
-            if (peer !== connection) return
-            mediaPhase.value = 'failed'
-            callClient.hangUp('disconnected')
-          }, DISCONNECT_GRACE_MS)
-        }
-        return
-      }
-      if (state === 'failed') {
-        clearDisconnectTimer()
+      } else if (state === 'failed' || state === 'disconnected') {
         mediaPhase.value = 'failed'
-        callClient.hangUp('failed')
+        callClient.hangUp(state === 'failed' ? 'failed' : 'disconnected')
       }
     }
   }
@@ -323,8 +259,6 @@ export const useCallStore = defineStore('call', () => {
   }
 
   function cleanup(_reason: string): void {
-    ringtone.stop()
-    clearDisconnectTimer()
     if (timer) {
       clearInterval(timer)
       timer = null
@@ -355,23 +289,11 @@ export const useCallStore = defineStore('call', () => {
     }
   }
 
-  function dismissRemoteRing(): void {
-    remoteRing.value = null
-  }
-
-  function clearDisconnectTimer(): void {
-    if (!disconnectTimer) return
-    clearTimeout(disconnectTimer)
-    disconnectTimer = null
-  }
-
   return {
     snapshot,
     phase,
     mediaPhase,
     errorMessage,
-    remoteRing,
-    remoteRingText,
     muted,
     cameraOff,
     elapsedSeconds,
@@ -387,7 +309,6 @@ export const useCallStore = defineStore('call', () => {
     acceptCall,
     rejectCall,
     hangUp,
-    dismissRemoteRing,
     toggleMute,
     toggleCamera,
   }

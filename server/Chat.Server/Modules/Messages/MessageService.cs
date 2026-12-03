@@ -436,33 +436,70 @@ public sealed class MessageService
 
             var source = await _db.Messages.AsNoTracking()
                 .FirstOrDefaultAsync(item => item.Id == messageIdValue, cancellationToken);
-            if (source is null)
+
+            // 收藏快照兜底：原消息被删除（含会话清空）后，收藏人仍可从自己的快照转发。
+            var snapshotJson = source is null
+                ? await _db.Favorites.AsNoTracking()
+                    .Where(favorite => favorite.UserId == userId && favorite.MessageId == messageIdValue && favorite.SnapshotJson != null)
+                    .Select(favorite => favorite.SnapshotJson)
+                    .FirstOrDefaultAsync(cancellationToken)
+                : null;
+            if (source is null && snapshotJson is null)
             {
                 throw ApiException.NotFound("原消息不存在");
             }
 
-            var stillMember = await _db.ConversationMembers.AsNoTracking().AnyAsync(
-                member => member.ConversationId == source.ConversationId && member.UserId == userId,
-                cancellationToken);
-            if (!stillMember)
+            MessageType forwardedType;
+            string forwardedContent;
+            string? forwardedFileId;
+            if (source is not null)
             {
-                throw ApiException.Forbidden("无权访问原消息");
+                var stillMember = await _db.ConversationMembers.AsNoTracking().AnyAsync(
+                    member => member.ConversationId == source.ConversationId && member.UserId == userId,
+                    cancellationToken);
+                if (!stillMember)
+                {
+                    throw ApiException.Forbidden("无权访问原消息");
+                }
+
+                if (source.DeletedAt is not null)
+                {
+                    throw ApiException.ValidationFailed("已撤回的消息不能转发");
+                }
+
+                if (source.MsgType == MessageType.System)
+                {
+                    throw ApiException.ValidationFailed("系统消息不能转发");
+                }
+
+                forwardedType = source.MsgType;
+                // 内容快照直接沿用原消息（编辑后的文本为最新版本；附件仍在原文件记录中）。
+                forwardedContent = source.ContentJson;
+                forwardedFileId = source.FileId;
+            }
+            else
+            {
+                var snapshot = JsonSerializer.Deserialize<Message>(snapshotJson!, FrameCodec.JsonOptions)
+                    ?? throw ApiException.ValidationFailed("收藏内容已损坏，无法转发");
+                if (snapshot.MsgType == MessageType.System)
+                {
+                    throw ApiException.ValidationFailed("系统消息不能转发");
+                }
+
+                forwardedType = snapshot.MsgType;
+                forwardedContent = snapshot.Content.Raw.GetRawText();
+                forwardedFileId = forwardedType switch
+                {
+                    MessageType.Image or MessageType.File => snapshot.Content.AsFileContent()?.FileId,
+                    MessageType.Voice => snapshot.Content.As<VoiceContent>()?.FileId,
+                    _ => null,
+                };
             }
 
-            if (source.DeletedAt is not null)
-            {
-                throw ApiException.ValidationFailed("已撤回的消息不能转发");
-            }
-
-            if (source.MsgType == MessageType.System)
-            {
-                throw ApiException.ValidationFailed("系统消息不能转发");
-            }
-
-            if (source.FileId is not null)
+            if (forwardedFileId is not null)
             {
                 var fileExists = await _db.Files.AsNoTracking()
-                    .AnyAsync(file => file.Id == source.FileId, cancellationToken);
+                    .AnyAsync(file => file.Id == forwardedFileId, cancellationToken);
                 if (!fileExists)
                 {
                     throw ApiException.ValidationFailed("原消息的附件已不可用");
@@ -477,10 +514,9 @@ public sealed class MessageService
                 SenderId = userId,
                 ClientMsgId = clientId,
                 Seq = seq,
-                MsgType = source.MsgType,
-                // 内容快照直接沿用原消息（编辑后的文本为最新版本；附件仍在原文件记录中）。
-                ContentJson = source.ContentJson,
-                FileId = source.FileId,
+                MsgType = forwardedType,
+                ContentJson = forwardedContent,
+                FileId = forwardedFileId,
                 ReplyTo = null,
                 CreatedAt = now,
             };

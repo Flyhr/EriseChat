@@ -1,0 +1,218 @@
+/* Android 会话列表视觉（Figma 01-messages）。
+   仅在 Android 调用处生效：不改 ConversationList / ConversationItem / SearchInput 的默认样式，
+   共用组件的 props、emit、职责保持原样。 */
+
+/* 列表容器：中性画布、无右侧分隔线。 */
+.chat-page__list {
+  background: var(--ec-bg-canvas);
+  border-right: none;
+}
+
+/* 长按只用于打开会话菜单：列表与快捷区禁止原生文本选择与系统复制菜单，
+   输入框仍允许选中文本（搜索、重命名等）。 */
+.chat-page :deep(.chat-page__list),
+.chat-page :deep(.chat-page__list *) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.chat-page :deep(.chat-page__list input),
+.chat-page :deep(.chat-page__list textarea),
+.chat-page :deep(.chat-page__list .n-input__input-el) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* 顶部：搜索 + 发起聊天并排，去掉原顶栏高度与底边。 */
+.chat-page__list :deep(.ec-conversation-list__header) {
+  height: auto;
+  gap: var(--ec-space-2);
+  padding: var(--ec-space-3) var(--ec-space-4) var(--ec-space-2);
+  border-bottom: none;
+}
+
+/* 搜索胶囊：白底、40px 高、细描边（图标位置沿用组件现状，未改共用模板）。 */
+.chat-page__list :deep(.ec-search-input .n-input) {
+  height: 40px;
+  padding-inline: var(--ec-space-3);
+  border-color: var(--ec-border-soft);
+  background: var(--ec-surface);
+  box-shadow: var(--ec-shadow-sm);
+}
+
+.chat-page__list :deep(.ec-search-input:focus-within .n-input) {
+  border-color: var(--ec-brand-500);
+}
+
+.chat-page__list :deep(.ec-search-input .n-input__input-el) {
+  font-size: var(--ec-font-size-body);
+}
+
+.chat-page__list :deep(.ec-search-input__icon) {
+  color: var(--ec-text-tertiary);
+}
+
+/* 发起聊天：40px 圆形白底按钮，与搜索同高。 */
+.chat-page__list :deep(.ec-conversation-list__create) {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border: 1px solid var(--ec-border-soft);
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-surface);
+  color: var(--ec-text-primary);
+  box-shadow: var(--ec-shadow-sm);
+}
+
+/* 筛选项：选中为品牌实心胶囊，未选中白底描边。 */
+.chat-page__list :deep(.ec-conversation-list__filters) {
+  gap: var(--ec-space-2);
+  padding: var(--ec-space-1) var(--ec-space-4) var(--ec-space-3);
+  background: transparent;
+}
+
+.chat-page__list :deep(.ec-conversation-list__chip) {
+  min-height: 32px;
+  padding: 0 var(--ec-space-4);
+  border: 1px solid var(--ec-border-soft);
+  background: var(--ec-surface);
+  color: var(--ec-text-secondary);
+  font-weight: var(--ec-font-weight-medium);
+}
+
+.chat-page__list :deep(.ec-conversation-list__chip--active) {
+  border-color: var(--ec-brand-600);
+  background: var(--ec-brand-600);
+  color: var(--ec-text-inverse);
+}
+
+/* 会话行：无分隔线、圆角选中块，标题 15/600、摘要 13、时间 11，角标与时间右对齐。 */
+.chat-page__list :deep(.conversation-item) {
+  width: auto;
+  min-height: 72px;
+  margin: 0 var(--ec-space-2);
+  border-bottom: none;
+  border-radius: var(--ec-radius-lg);
+}
+
+.chat-page__list :deep(.conversation-item__main) {
+  gap: var(--ec-space-3);
+  padding: var(--ec-space-2);
+}
+
+.chat-page__list :deep(.conversation-item__title) {
+  font-size: var(--ec-font-size-mobile-list-title);
+}
+
+.chat-page__list :deep(.conversation-item__preview) {
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-mobile-list-sub);
+}
+
+.chat-page__list :deep(.conversation-item__time) {
+  font-size: var(--ec-font-size-small);
+}
+
+/* 时间在上、角标在下，两行都贴右，避免长标题把右侧挤位移。 */
+.chat-page__list :deep(.conversation-item__meta) {
+  gap: var(--ec-space-1);
+  padding-block: var(--ec-space-1);
+}
+
+/* 快捷区（Figma 01-messages）：搜索与筛选之间，第一项固定「发起群聊」，其后为全部置顶会话。
+   区域由列表在无搜索关键词时渲染；置顶多于屏宽时横向滑动查看。滚动条已隐藏，末项是否被裁出边缘
+   取决于项数与屏宽（具名项宽度固定：入口 44px、置顶项 68px、间距 16px；360px 下 4 个置顶时第 4 个
+   约露出一半），只作为滑动提示，不作保证；不为此引入手势状态。 */
+.android-shortcuts {
+  display: flex;
+  flex: none;
+  gap: var(--ec-space-4);
+  margin: 0;
+  padding: var(--ec-space-1) var(--ec-space-4) var(--ec-space-3);
+  overflow-x: auto;
+  /* 滑到两端时不把横向手势交给浏览器前进/后退，也不在页面内产生横向位移。 */
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  list-style: none;
+}
+
+.android-shortcuts::-webkit-scrollbar {
+  display: none;
+}
+
+.android-shortcuts__cell {
+  display: flex;
+  flex: none;
+}
+
+.android-shortcuts__item {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ec-space-1);
+  min-width: var(--ec-touch-target);
+  min-height: var(--ec-touch-target);
+  padding: 0;
+  border: none;
+  border-radius: var(--ec-radius-md);
+  background: transparent;
+  color: var(--ec-text-primary);
+  cursor: pointer;
+}
+
+.android-shortcuts__item:focus-visible {
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: var(--ec-focus-offset);
+}
+
+/* 置顶会话固定轨宽 68px：名称长短不再改变占位，第四个置顶项在 360px 下稳定露出一半。 */
+.android-shortcuts__item--conversation {
+  width: 68px;
+}
+
+.android-shortcuts__avatar {
+  position: relative;
+  display: inline-flex;
+}
+
+/* 「发起群聊」入口：与头像同尺寸的圆形图标底，主题内取品牌淡底 + 主题化前景色。 */
+.android-shortcuts__avatar--action {
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-brand-050);
+  color: var(--ec-nav-item-hover-text);
+}
+
+.android-shortcuts__badge {
+  position: absolute;
+  top: -2px;
+  right: -8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--ec-space-1);
+  border: 2px solid var(--ec-bg-canvas);
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-brand-600);
+  color: var(--ec-text-inverse);
+  font-size: 10px;
+  font-weight: var(--ec-font-weight-semibold);
+  line-height: 1;
+}
+
+.android-shortcuts__name {
+  max-width: 68px;
+  overflow: hidden;
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

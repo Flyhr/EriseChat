@@ -33,7 +33,7 @@ export interface FavoriteRecord {
   file?: FavoriteFileSnapshot
   /** 语音消息的时长快照（F-28，毫秒）；非语音消息为 undefined。 */
   durationMs?: number
-  /** 原消息在会话内的 seq，用于「打开原会话」定位。 */
+  /** 原消息在会话内的 seq（保留用于追溯，不再提供「打开原会话」入口）。 */
   sourceSeq: number
   /** 原消息创建时间（UTC 毫秒）。 */
   createdAt: number
@@ -46,6 +46,15 @@ export interface FavoriteRecord {
 /** 收藏 ID：账号 + 消息 ID，保证重复点击不会产生两条记录。 */
 export function makeFavoriteId(ownerId: string, messageId: string): string {
   return `${ownerId.trim()}:${messageId.trim()}`
+}
+
+/** 列表与详情共用的类型标签。 */
+export function favoriteTypeLabel(item: { available: boolean; message: Message | null }): string {
+  if (!item.available || !item.message) return '不可用'
+  if (item.message.msgType === 'image') return '图片'
+  if (item.message.msgType === 'file') return '文件'
+  if (item.message.msgType === 'voice') return '语音'
+  return '文本'
 }
 
 /** 是否可收藏：文本/图片/文件/语音消息，且未撤回、非 system。 */
