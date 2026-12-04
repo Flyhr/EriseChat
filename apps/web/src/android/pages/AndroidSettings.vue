@@ -456,7 +456,7 @@ export default defineComponent({
               <span class="settings-value">{{ APP_VERSION }}</span>
             </SettingsRow>
             <SettingsRow label="检查更新" :hint="latestVersion ? `最新版本 v${latestVersion}` : '从当前服务器获取最新版本'">
-              <button type="button" class="settings-btn" :disabled="updateChecking" @click="checkForUpdate">
+              <button type="button" class="settings-btn settings-btn--secondary" :disabled="updateChecking" @click="checkForUpdate">
                 {{ updateChecking ? '检查中…' : '检查更新' }}
               </button>
             </SettingsRow>
