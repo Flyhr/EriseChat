@@ -346,9 +346,25 @@ namespace Chat.Server.Data.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("message_id");
 
+                    b.Property<string>("ConversationTitle")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("conversation_title");
+
                     b.Property<long>("CreatedAt")
                         .HasColumnType("INTEGER")
                         .HasColumnName("created_at");
+
+                    b.Property<string>("SenderAvatarFileId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("sender_avatar_file_id");
+
+                    b.Property<string>("SenderName")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("sender_name");
+
+                    b.Property<string>("SnapshotJson")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("snapshot_json");
 
                     b.HasKey("UserId", "MessageId");
 
@@ -860,12 +876,6 @@ namespace Chat.Server.Data.Migrations
 
             modelBuilder.Entity("Chat.Server.Data.Entities.Favorite", b =>
                 {
-                    b.HasOne("Chat.Server.Data.Entities.Message", null)
-                        .WithMany()
-                        .HasForeignKey("MessageId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("Chat.Server.Data.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")

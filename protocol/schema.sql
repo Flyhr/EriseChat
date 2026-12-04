@@ -285,12 +285,16 @@ CREATE INDEX idx_friend_requests_from_status ON friend_requests (from_user_id, s
 --       不随消息撤回或退出会话自动删除，由用户手动移除。
 -- ------------------------------------------------------------
 CREATE TABLE favorites (
-    user_id    TEXT NOT NULL,
-    message_id TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
+    user_id              TEXT NOT NULL,
+    message_id           TEXT NOT NULL,
+    created_at           INTEGER NOT NULL,
+    snapshot_json        TEXT,
+    conversation_title   TEXT,
+    sender_name          TEXT,
+    sender_avatar_file_id TEXT,
     PRIMARY KEY (user_id, message_id),
-    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
-    FOREIGN KEY (message_id) REFERENCES messages (id) ON DELETE CASCADE
+    -- message_id 仅用于追溯，不建外键：原消息删除后收藏仍保留快照（2026-11-23）。
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
 
 CREATE INDEX idx_favorites_user_created ON favorites (user_id, created_at);

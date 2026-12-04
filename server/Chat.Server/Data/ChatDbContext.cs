@@ -410,13 +410,15 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbC
             entity.Property(favorite => favorite.UserId).HasColumnName("user_id");
             entity.Property(favorite => favorite.MessageId).HasColumnName("message_id");
             entity.Property(favorite => favorite.CreatedAt).HasColumnName("created_at");
+            entity.Property(favorite => favorite.SnapshotJson).HasColumnName("snapshot_json");
+            entity.Property(favorite => favorite.ConversationTitle).HasColumnName("conversation_title");
+            entity.Property(favorite => favorite.SenderName).HasColumnName("sender_name");
+            entity.Property(favorite => favorite.SenderAvatarFileId).HasColumnName("sender_avatar_file_id");
 
             entity.HasOne<User>().WithMany()
                 .HasForeignKey(favorite => favorite.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne<Message>().WithMany()
-                .HasForeignKey(favorite => favorite.MessageId)
-                .OnDelete(DeleteBehavior.Cascade);
+            // message_id 只作追溯，不建外键：消息被删除时收藏需保留快照（2026-11-23 裁决）。
             entity.HasIndex(favorite => new { favorite.UserId, favorite.CreatedAt })
                 .HasDatabaseName("idx_favorites_user_created");
             entity.HasIndex(favorite => favorite.MessageId).HasDatabaseName("idx_favorites_message");
