@@ -147,14 +147,26 @@ const currentSection = computed<SettingsSection>(
   () => SECTIONS.find((section) => section.id === activeSectionId.value) ?? SECTIONS[0],
 )
 const contentEl = ref<HTMLElement | null>(null)
+/** 首页分类列表根节点：子页返回后把焦点还给来源入口。 */
+const indexEl = ref<HTMLElement | null>(null)
+/** 打开分节的入口元素；账号卡与列表行都可能打开 account，返回时按实际入口归还焦点。 */
+let indexTriggerEl: HTMLElement | null = null
 
-function openSection(id: SectionId): void {
+function openSection(id: SectionId, trigger?: Event): void {
+  const target = trigger?.currentTarget
+  indexTriggerEl = target instanceof HTMLElement ? target : null
   activeSectionId.value = id
-  void nextTick(() => contentEl.value?.scrollTo({ top: 0 }))
+  void nextTick(() => {
+    contentEl.value?.scrollTo({ top: 0 })
+    contentEl.value?.querySelector<HTMLElement>('.settings-content__title')?.focus()
+  })
 }
 
-function goBackToIndex(): void {
+async function goBackToIndex(): Promise<void> {
+  const trigger = indexTriggerEl
   activeSectionId.value = null
+  await nextTick()
+  ;(trigger ?? indexEl.value?.querySelector<HTMLElement>('.settings-index__group button'))?.focus()
 }
 
 // Android 后台消息提醒：偏好（用户意图）与实际服务状态分开显示，避免「开关为开」被误认为正在接收。
@@ -905,6 +917,7 @@ router,
   activeSectionId,
   currentSection,
   contentEl,
+  indexEl,
   androidBackgroundAvailable,
   backgroundStatus,
   backgroundStopped,

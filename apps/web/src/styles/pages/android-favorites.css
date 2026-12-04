@@ -26,6 +26,11 @@
   z-index: 1;
 }
 
+/* 分类抽屉展开时要盖住后面的列表：列表同为 z-index 1 且在其后渲染，这里必须提高特异性。 */
+.favorites-page > .favorite-filters--drawer {
+  z-index: 2;
+}
+
 /* 深色沿用主题画布色，不叠加渐变。 */
 html[data-ec-theme='dark'] .favorites-page::before {
   display: none;
@@ -318,4 +323,51 @@ html[data-ec-theme='dark'] .favorite-item__unavailable-icon {
 .favorite-menu__item:focus-visible {
   outline: var(--ec-focus-width) solid var(--ec-focus-ring);
   outline-offset: var(--ec-focus-offset);
+}
+
+/* 收藏分类：收起行四个玻璃胶囊 + 44px 抽屉箭头；分类整理成浮窗面板。 */
+.favorites-page :deep(.favorite-filters) {
+  padding: 0 var(--ec-space-4) var(--ec-space-1);
+}
+
+.favorites-page :deep(.favorite-filters__row) {
+  gap: var(--ec-space-2);
+  justify-content: space-between;
+}
+
+.favorites-page :deep(.favorite-filters__chip) {
+  height: var(--ec-touch-target);
+  padding: 0 var(--ec-space-3);
+  border-color: var(--ec-glass-border);
+  background: var(--ec-glass-surface);
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-body);
+  font-weight: var(--ec-font-weight-medium);
+}
+
+.favorites-page :deep(.favorite-filters__chip--active) {
+  border-color: var(--ec-brand-600);
+  background: var(--ec-brand-600);
+  color: var(--ec-text-inverse);
+  font-weight: var(--ec-font-weight-semibold);
+}
+
+.favorites-page :deep(.favorite-filters__toggle) {
+  width: var(--ec-touch-target);
+  height: var(--ec-touch-target);
+  border-color: var(--ec-glass-border);
+  background: var(--ec-glass-surface);
+  box-shadow: var(--ec-glass-shadow);
+}
+
+.favorites-page :deep(.favorite-filters__panel) {
+  padding: var(--ec-space-2);
+  border-color: var(--ec-border-soft);
+  background: var(--ec-bg-canvas);
+}
+
+.favorites-page :deep(.favorite-filters__panel-tile) {
+  height: var(--ec-touch-target);
+  background: var(--ec-surface);
+  color: var(--ec-text-primary);
 }

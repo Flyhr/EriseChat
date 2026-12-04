@@ -618,6 +618,11 @@
     display: block;
     height: 100%;
     overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .settings-layout::-webkit-scrollbar {
+    display: none;
   }
 
   .settings-nav {
@@ -646,19 +651,12 @@
   .settings-index {
     display: flex;
     flex-direction: column;
-    gap: var(--ec-space-2);
-    padding: 0 var(--ec-space-4) var(--ec-space-8);
+    gap: var(--ec-space-3);
+    padding: 0 var(--ec-space-4) calc(58px + var(--ec-space-4) + var(--ec-safe-bottom));
   }
 
   .settings-page--detail .settings-index {
     display: none;
-  }
-
-  .settings-index__eyebrow {
-    margin: var(--ec-space-2) 2px 0;
-    color: var(--ec-text-tertiary);
-    font-size: var(--ec-font-size-small);
-    letter-spacing: 0.04em;
   }
 
   .settings-index__account {
@@ -683,9 +681,12 @@
   }
 
   .settings-index__account-name {
+    overflow: hidden;
     color: var(--ec-text-primary);
     font-size: 16px;
     font-weight: var(--ec-font-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .settings-index__account-email {
@@ -759,7 +760,6 @@
   .settings-index__chevron {
     flex: none;
     color: var(--ec-text-tertiary);
-    transform: rotate(180deg);
   }
 
   .settings-index__foot {
@@ -782,12 +782,11 @@
     position: sticky;
     top: 0;
     z-index: 2;
-    gap: var(--ec-space-2);
+    gap: var(--ec-space-3);
     align-items: center;
     margin: 0;
-    padding: var(--ec-space-2) var(--ec-space-3) var(--ec-space-2);
+    padding: var(--ec-space-2) var(--ec-space-4) var(--ec-space-2);
     background: var(--ec-bg-canvas);
-    border-bottom: 1px solid var(--ec-border-soft);
   }
 
   .settings-content__back {
@@ -795,11 +794,12 @@
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
-    border: none;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--ec-border);
     border-radius: var(--ec-radius-full);
-    background: transparent;
+    background: var(--ec-surface);
+    box-shadow: var(--ec-shadow-sm);
     color: var(--ec-text-primary);
     cursor: pointer;
   }
@@ -809,12 +809,27 @@
   }
 
   .settings-content__title {
-    font-size: var(--ec-font-size-mobile-header, 17px);
+    font-size: 20px;
+    font-weight: var(--ec-font-weight-semibold);
+  }
+
+  .settings-content__title:focus {
+    outline: none;
   }
 
   .settings-content__body {
-    gap: var(--ec-space-4);
-    padding: var(--ec-space-3) var(--ec-space-4) 0;
+    gap: var(--ec-space-3);
+    padding: var(--ec-space-3) var(--ec-space-4) calc(58px + var(--ec-space-4) + var(--ec-safe-bottom));
+  }
+
+  /* 移动端取消分组标题，整页卡片直排；拉黑名单保留标题以区分用户列表。 */
+  .settings-content :deep(.ec-set-group__header) {
+    display: none;
+  }
+
+  .settings-content :deep(.ec-group--keep-title .ec-set-group__header),
+  .settings-content :deep(.settings-group--keep-title .ec-set-group__header) {
+    display: flex;
   }
 
   .settings-btn {

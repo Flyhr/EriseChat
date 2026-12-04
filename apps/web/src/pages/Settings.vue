@@ -213,29 +213,27 @@ const {
       </aside>
 
       <!-- 移动端：分组分类列表（点击进入分节详情） -->
-      <section class="settings-index" aria-label="设置分类">
-        <p class="settings-index__eyebrow">账号</p>
-        <button type="button" class="settings-index__account" @click="openSection('account')">
+      <section ref="indexEl" class="settings-index" aria-label="设置分类">
+        <button type="button" class="settings-index__account" @click="openSection('account', $event)">
           <Avatar
             :display-name="auth.user?.displayName ?? ''"
             :avatar-file-id="auth.user?.avatarFileId"
-            :size="52"
+            :size="48"
           />
           <span class="settings-index__account-text">
             <span class="settings-index__account-name">{{ auth.user?.displayName ?? '未登录' }}</span>
             <span class="settings-index__account-email">{{ auth.user?.email }}</span>
           </span>
-          <AppIcon class="settings-index__chevron" name="back" :size="18" />
+          <AppIcon class="settings-index__chevron" name="caretRight" :size="18" />
         </button>
 
-        <p class="settings-index__eyebrow">设置</p>
         <nav class="settings-index__group" aria-label="设置项">
           <button
             v-for="section in SECTIONS"
             :key="section.id"
             type="button"
             class="settings-index__item"
-            @click="openSection(section.id)"
+            @click="openSection(section.id, $event)"
           >
             <span class="settings-index__icon" aria-hidden="true">
               <AppIcon :name="section.icon" :size="18" />
@@ -243,16 +241,9 @@ const {
             <span class="settings-index__item-text">
               <span class="settings-index__label">{{ section.label }}</span>
             </span>
-            <AppIcon class="settings-index__chevron" name="back" :size="18" />
+            <AppIcon class="settings-index__chevron" name="caretRight" :size="18" />
           </button>
         </nav>
-
-        <p class="settings-index__foot">
-          版本 {{ APP_VERSION }}
-          <template v-if="showDownloadEntry">
-            · <RouterLink class="settings-nav__link" to="/download">下载客户端</RouterLink>
-          </template>
-        </p>
       </section>
 
       <!-- 桌面右侧 / 移动端详情：当前分节内容 -->
@@ -264,11 +255,9 @@ const {
             aria-label="返回设置列表"
             @click="goBackToIndex"
           >
-            <AppIcon name="back" :size="20" />
+            <AppIcon name="caretLeft" :size="20" />
           </button>
-          <div class="settings-content__heading">
-            <h2 class="settings-content__title">{{ currentSection.title }}</h2>
-          </div>
+          <h2 class="settings-content__title" tabindex="-1">{{ currentSection.title }}</h2>
         </header>
 
         <!-- 个人资料 -->
@@ -429,7 +418,7 @@ const {
               />
             </SettingsRow>
           </SettingsGroup>
-          <SettingsGroup title="拉黑名单">
+          <SettingsGroup class="settings-group--keep-title" title="拉黑名单">
             <SettingsRow v-if="blockedLoading && blockedUsers.length === 0" label="加载中…" />
             <SettingsRow v-else-if="blockedUsers.length === 0" label="暂无拉黑用户" />
             <template v-else>

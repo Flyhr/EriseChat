@@ -367,6 +367,8 @@ onBeforeUnmount(() => {
 
 /* Android 抽屉：收起行 + 向下展开的整块面板。 */
 .favorite-filters--drawer {
+  /* 面板与遮罩要盖住后面的收藏列表：列表自身 z-index 1，这里必须更高。 */
+  z-index: 2;
   flex-direction: column;
   align-items: stretch;
 }

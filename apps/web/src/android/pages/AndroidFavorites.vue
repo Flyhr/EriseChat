@@ -441,12 +441,6 @@ export default defineComponent({
               <p class="favorite-item__summary">{{ summaryOf(item) }}</p>
             </div>
           </div>
-          <div class="favorite-item__actions">
-            <button class="favorite-item__button" type="button" @click="openOriginal(item)">
-              <AppIcon name="chat" :size="14" />
-              <span>打开原会话</span>
-            </button>
-          </div>
         </template>
         <div v-else class="favorite-item__main favorite-item__main--unavailable">
           <span class="favorite-item__unavailable-icon" aria-hidden="true">
