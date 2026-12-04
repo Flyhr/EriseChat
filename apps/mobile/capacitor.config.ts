@@ -12,8 +12,9 @@ import type { CapacitorConfig } from '@capacitor/cli'
 const config: CapacitorConfig = {
   appId: 'com.erisechat.mobile',
   appName: 'EriseChat',
-  // 壳产物（npm run build:file）：base './'，随 APK 打包；Web 产物 base '/' 留给服务端同域托管。
-  webDir: '../web/dist/file',
+  // Android 独立界面产物（npm run build:android）：base './'，随 APK 打包；
+  // Web 产物 base '/' 留给服务端同域托管，Electron 仍用 dist/file。
+  webDir: '../web/dist/android',
   server: {
     androidScheme: 'http',
   },

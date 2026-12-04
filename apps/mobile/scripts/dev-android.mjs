@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const DEV_URL = 'http://localhost:5173';
+const DEV_URL = 'http://localhost:5174';
 const APP_ID = 'com.erisechat.mobile';
 const DEV_APP_ID = `${APP_ID}.dev`; // app/build.gradle 的 debug applicationIdSuffix
 const MAIN_ACTIVITY = `${APP_ID}.MainActivity`;
@@ -73,7 +73,7 @@ function writeDebugConfig() {
 async function assertDevServer() {
   try {
     // 探 127.0.0.1：Vite 只绑 IPv4 回环，Node 解析 localhost 可能先走 ::1。
-    const response = await fetch('http://127.0.0.1:5173', { signal: AbortSignal.timeout(2000) });
+    const response = await fetch('http://127.0.0.1:5174', { signal: AbortSignal.timeout(2000) });
     if (response.ok) return;
   } catch {
     // 落到下面的提示
@@ -95,7 +95,7 @@ async function main() {
   if (!connected.length) abort('没有已授权的设备：连上手机并在弹窗点「允许 USB 调试」（adb devices）');
 
   // 先建隧道：dev 包启动时 Vite 必须可达，否则白屏。
-  run(adb, ['reverse', 'tcp:5173', 'tcp:5173']);
+  run(adb, ['reverse', 'tcp:5174', 'tcp:5174']);
   writeDebugConfig();
 
   // Windows 下 .bat 不能直接 spawn（Node 18+ 会报 EINVAL），交给 cmd.exe 执行。

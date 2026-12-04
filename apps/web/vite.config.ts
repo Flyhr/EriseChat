@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { APP_VERSION } from './src/core/version'
@@ -7,6 +8,47 @@ import { APP_VERSION } from './src/core/version'
  * 服务端据此下发清单的 webVersion（protocol/protocol.md §7 第 10 条），
  * 版本号唯一来源是 src/core/version.ts 的 APP_VERSION，不另写一份。
  */
+/**
+ * Android 独立界面入口文件名是 index.android.html，但 Capacitor 只认 index.html；
+ * 构建结束前把该 HTML 改名为 index.html 再落盘。
+ */
+function androidIndex(): Plugin {
+  return {
+    name: 'erisechat-android-index',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      const source = bundle['index.android.html']
+      if (!source || source.type !== 'asset') return
+      this.emitFile({ type: 'asset', fileName: 'index.html', source: source.source })
+      delete bundle['index.android.html']
+    },
+  }
+}
+
+/**
+ * 开发期让 Android 界面直接占用根路径：Vite 默认把 / 映射到 index.html（Web 界面），
+ * android 模式下改为返回 index.android.html，壳内 URL 与实际产物保持一致。
+ */
+function androidDevIndex(): Plugin {
+  return {
+    name: 'erisechat-android-dev-index',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const url = (req.url ?? '').split('?')[0]
+        if (url !== '/' && url !== '/index.html') return next()
+        try {
+          const html = await server.transformIndexHtml('/', readFileSync('index.android.html', 'utf8'))
+          res.setHeader('Content-Type', 'text/html; charset=utf-8')
+          res.end(html)
+        } catch (error) {
+          next(error)
+        }
+      })
+    },
+  }
+}
+
 function webVersionFile(version: string): Plugin {
   return {
     name: 'erisechat-web-version',
@@ -39,7 +81,7 @@ export default defineConfig(({ mode }) => {
   const forAndroid = mode === 'android'
   return {
     base: forFile || forAndroid ? './' : '/',
-    plugins: [vue(), webVersionFile(APP_VERSION)],
+    plugins: [vue(), webVersionFile(APP_VERSION), ...(forAndroid ? [androidIndex(), androidDevIndex()] : [])],
     server: {
       // 固定 IPv4：桌面壳（apps/desktop）开发态加载 http://127.0.0.1:5173，需与 Vite 监听地址一致。
       host: '127.0.0.1',
@@ -57,6 +99,10 @@ export default defineConfig(({ mode }) => {
     },
     preview: {
       host: '127.0.0.1',
+      proxy: {
+        '/api': { target: 'http://127.0.0.1:6580', changeOrigin: true },
+        '/ws': { target: 'ws://127.0.0.1:6580', ws: true },
+      },
     },
     build: {
       outDir: forFile ? 'dist/file' : forAndroid ? 'dist/android' : 'dist/web',
