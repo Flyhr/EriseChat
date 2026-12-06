@@ -1,9 +1,8 @@
 # EriseChat TURN 配置模板（AGENTS.md §2.4 的 coturn 例外）。
 #
-# 由 infra/docker/deploy.sh 渲染为 $ERISECHAT_HOME/coturn/turnserver.conf（权限 600，属主为容器运行用户）
-# 后只读挂载进容器：
-#   LISTEN_IP  监听与中继地址（服务器 tailnet IPv4，如 100.115.90.9）
-#   SECRET     static-auth-secret，与服务端 Call__TurnSharedSecret 一致
+# 由 infra/docker/deploy.sh 渲染为 $ERISECHAT_HOME/coturn/turnserver.conf（权限 600）后只读挂载进容器：
+#   __LISTEN_IP__  监听与中继地址（服务器 tailnet IPv4，如 100.115.90.9）
+#   __SECRET__     static-auth-secret，与服务端 Call__TurnSharedSecret 一致
 #
 # 只服务 tailnet（V0.4 裁决）：不配置 external-ip、不做公网端口映射。
 
