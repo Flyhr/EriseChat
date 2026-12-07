@@ -38,7 +38,8 @@ const noticeMessage = ref(typeof route.query.notice === 'string' ? route.query.n
 
 /**
  * Electron/APK 打包态（file:// 或 Capacitor http://localhost）：登录页提供服务器快速选择；
- * Web 同源部署不显示。只保留预设地址，默认服务器地址，不再提供手动输入与「保存并检测」。
+ * Web 同源部署不显示。只保留预设地址，默认服务器地址，不再提供手动输入与「保存并检测」；
+ * 设置页切换过的自定义地址会作为「当前地址」选项保留，避免切换后无法回到该服务器。
  */
 const packagedShell = isPackagedShell()
 const SERVER_LIST_ID = 'login-server-options'
@@ -54,23 +55,30 @@ function applyPreset(url: string): void {
   void syncServerUrlToDesktop(url)
 }
 
+interface ServerOption {
+  label: string
+  url: string
+}
+
+// 预设之外保留一个「当前地址」选项：设置页切换过自定义地址后，登录页仍能选回该地址。
+const serverOptions = computed<ServerOption[]>(() => {
+  const options: ServerOption[] = serverPresetsList.map(({ label, url }) => ({ label, url }))
+  const saved = serverUrl.value
+  if (saved && !options.some((option) => option.url === saved)) {
+    options.push({ label: '当前地址', url: saved })
+  }
+  return options
+})
 const activePreset = computed(() =>
-  serverPresetsList.find((preset) => preset.url === serverUrl.value),
+  serverOptions.value.find((option) => option.url === serverUrl.value),
 )
 const activePresetLabel = computed(
-  () => activePreset.value?.label ?? serverPresetsList[0]?.label ?? '服务器',
+  () => activePreset.value?.label ?? serverOptions.value[0]?.label ?? '服务器',
 )
 
-// 首启或旧版本保存过自定义地址时，回到默认预设，保证下拉始终有可选项。
-if (packagedShell) {
-  const saved = getServerUrl()
-  const matched = serverPresetsList.find((preset) => preset.url === saved)
-  const target = matched?.url ?? serverPresetsList[0]?.url
-  if (target && target !== saved) {
-    applyPreset(target)
-  } else if (target) {
-    serverUrl.value = target
-  }
+// 首启没有保存过地址时选中默认预设，保证下拉始终有可选项。
+if (packagedShell && !serverUrl.value && serverPresetsList[0]) {
+  applyPreset(serverPresetsList[0].url)
 }
 
 function selectPreset(url: string): void {
@@ -361,7 +369,7 @@ function applySession(response: LoginResponse): void {
             role="listbox"
             aria-label="服务器地址"
           >
-            <li v-for="preset in serverPresetsList" :key="preset.url">
+            <li v-for="preset in serverOptions" :key="preset.url">
               <button
                 class="login-server__option"
                 type="button"
