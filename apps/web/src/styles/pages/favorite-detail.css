@@ -236,3 +236,62 @@
   outline: var(--ec-focus-width) solid var(--ec-focus-ring);
   outline-offset: var(--ec-focus-offset);
 }
+
+/* Android 独立页外壳：整页占满布局，头部返回钮与标题同行，正文独立滚动。 */
+.favorite-detail-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  background: var(--ec-bg-canvas);
+}
+
+.favorite-detail-page__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ec-space-2);
+  padding: var(--ec-space-2) var(--ec-space-4) var(--ec-space-1);
+}
+
+.favorite-detail-page__back {
+  display: grid;
+  flex: none;
+  width: var(--ec-touch-target);
+  height: var(--ec-touch-target);
+  place-items: center;
+  border: none;
+  border-radius: var(--ec-radius-full);
+  background: transparent;
+  color: var(--ec-text-primary);
+  cursor: pointer;
+}
+
+.favorite-detail-page__back:focus-visible {
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: var(--ec-focus-offset);
+}
+
+.favorite-detail-page__title {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ec-text-primary);
+  font-size: var(--ec-font-size-page-title);
+  font-weight: var(--ec-font-weight-semibold);
+}
+
+.favorite-detail-page__body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 0 calc(var(--ec-space-4) + var(--ec-safe-bottom));
+  overflow-y: auto;
+}
+
+.favorite-detail-page__hint {
+  margin: 0;
+  padding: var(--ec-space-4) 0;
+  color: var(--ec-text-tertiary);
+  font-size: var(--ec-font-size-secondary);
+}
