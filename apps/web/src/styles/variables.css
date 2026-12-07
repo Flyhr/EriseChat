@@ -120,6 +120,7 @@
   --ec-radius-sm: 8px;
   --ec-radius-md: 12px;
   --ec-radius-input: 12px;
+  --ec-touch-target: 44px; /* 触控目标：移动端与桌面壳登录页共用 */
   --ec-radius-bubble: 14px;
   --ec-radius-bubble-tail: 6px;
   --ec-radius-composer: 12px;
@@ -226,7 +227,6 @@
     --ec-font-size-mobile-list-title: 15px;
     --ec-font-size-mobile-list-sub: 13px;
     --ec-row-min-height-mobile: 68px;
-    --ec-touch-target: 44px;
     --ec-radius-mobile-card: 16px;
     --ec-radius-mobile-input: 16px;
     --ec-size-mobile-input-min: 56px;
