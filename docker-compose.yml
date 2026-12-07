@@ -21,7 +21,7 @@ services:
         # 容器内非 root 用户 UID/GID，与 deploy.sh 对数据目录的 chown 使用同一值
         APP_UID: ${ERISECHAT_UID:-1000}
         APP_GID: ${ERISECHAT_UID:-1000}
-    image: erisechat-server:${APP_VERSION:-1.2.0}
+    image: erisechat-server:${APP_VERSION:-1.3.0}
     container_name: erisechat-server
     restart: unless-stopped
     ports:

@@ -6,7 +6,7 @@
 #
 # 可选环境变量：
 #   ERISECHAT_HOME    部署根目录（默认 /opt/erisechat；源码在 $ERISECHAT_HOME/src，数据在 data/）
-#   APP_VERSION      镜像 tag / 发布版本（默认 1.2.0）
+#   APP_VERSION      镜像 tag / 发布版本（默认 1.3.0）
 #   DOTNET_REGISTRY  基础镜像源（默认 mcr.microsoft.com；拉取失败可换 mcr.m.daocloud.io）
 #   NODE_IMAGE       Node 构建镜像（默认 node:24-alpine；拉取失败可换 docker.m.daocloud.io/library/node:24-alpine）
 #   SKIP_BUILD=1     只重启已有镜像，不重新构建
@@ -18,7 +18,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HOME_DIR="${ERISECHAT_HOME:-/opt/erisechat}"
 DATA_DIR="$HOME_DIR/data"
 ENV_FILE="$HOME_DIR/.env"
-VERSION="${APP_VERSION:-1.2.0}"
+VERSION="${APP_VERSION:-1.3.0}"
 PORT="${ERISECHAT_PORT:-6580}"
 # 容器内非 root 用户 UID/GID（默认 1000；如部署机目录属主不同可用 ERISECHAT_UID 覆盖）
 APP_UID="${ERISECHAT_UID:-1000}"
