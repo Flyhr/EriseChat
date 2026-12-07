@@ -87,6 +87,7 @@ export default defineComponent({
             :key="section.id"
             type="button"
             class="settings-index__item"
+            :data-settings-section="section.id"
             @click="openSection(section.id, $event)"
           >
             <span class="settings-index__icon" aria-hidden="true">
