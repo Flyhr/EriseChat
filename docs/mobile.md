@@ -21,12 +21,11 @@
 ## 2. 安装与首次登录
 
 1. 手机允许浏览器/文件管理器「安装未知应用」（设置 → 安全 → 安装未知应用）。
-2. 把 `EriseChat-1.2.0.apk` 传到手机并安装（USB 数据线、局域网下载页、文件管理器三种方式见 §5.5）。
-3. 打开 EriseChat；打包态登录页会显示「服务器地址」区块（未配置时自动展开），填写后点「保存并检测」：
-   - 默认（USB 联调，配合 §5.5 的 adb reverse）：`http://127.0.0.1:6580`
-   - 登录页「服务器地址」上方有「快速选择」下拉：内置「服务器（Tailscale HTTPS）」与「本机调试（USB 端口映射）」两项，选中后自动保存并检测，便于本地调试与服务器之间快速切换；选「自定义地址…」时仍可手动填写。预设列表可用构建期变量 `VITE_SERVER_PRESETS` 覆盖（格式见 `apps/web/.env.example`）。
-   - 手机与开发机同一局域网：`http://<开发机局域网 IP>:6580`（不能用 `127.0.0.1`，那指向手机自身）
-   - 互联网部署：`https://<域名>`（Caddy 自动 HTTPS，见 `docs/deploy.md`）
+2. 把 `EriseChat-1.3.0.apk` 传到手机并安装（USB 数据线、局域网下载页、文件管理器三种方式见 §5.5）。
+3. 打开 EriseChat；打包态登录页显示「服务器」下拉，默认「服务器（Tailscale HTTPS）」，可切换「本机调试（USB 端口映射）」：
+   - 选择即保存并生效，没有保存/检测按钮；旧的自定义地址会被重置为默认服务器。
+   - USB 联调选「本机调试」，并先执行 §5.5 的 `adb reverse tcp:6580 tcp:6580`。
+   - 其他服务器地址（局域网、其它域名）需在构建时通过 `VITE_SERVER_PRESETS` 加入预设（格式见 `apps/web/.env.example`）；登录后可在「设置 → 连接与关于」查看当前地址。
 4. 新账号先切「注册」→「发送验证码」（开发环境固定测试码 `123456`，生产环境走真实邮件）→ 填昵称/验证码注册并登录。
 5. 登录后可搜索用户发起单聊/建群、收发文本、图片、语音与文件消息；断线重连后自动补拉消息。
 6. 需要应用在后台时也能收到新消息通知时，进入「设置 → 消息提醒 → 后台消息提醒」开启：首次会请求系统通知权限，授权后应用退到后台由前台服务保持一条连接，收到新消息时在通知栏提示，点击通知进入对应会话。
@@ -223,14 +222,14 @@ ipconfig
 
    `reverse --list` 的输出里应出现 `tcp:6580 tcp:6580`。
 
-   App 首次打开在登录页填写 `http://127.0.0.1:6580` 并「保存并检测」，配合本映射即可连接；登录后也可在「设置 → 连接与关于」更换。
+   App 首次打开在登录页选择「本机调试（USB 端口映射）」（`http://127.0.0.1:6580`），配合本映射即可连接；登录后可在「设置 → 连接与关于」查看当前地址。
    **注意**：拔插 USB、重启 adb 或电脑后映射会失效，需要重新执行；手机端提示「无法连接服务器」时先查这一步。
 
-3. **局域网联调（不接 USB）**：服务端用 `Kestrel__Endpoints__Http__Url=http://0.0.0.0:6580` 启动（见 §5.5-C）、防火墙放行；在登录页或登录后「设置 → 连接与关于」把服务器地址改为 `http://<电脑IPv4>:6580`（不能填 `127.0.0.1`）。
+3. **局域网联调（不接 USB）**：服务端用 `Kestrel__Endpoints__Http__Url=http://0.0.0.0:6580` 启动（见 §5.5-C）、防火墙放行；登录页只能选内置预设；局域网地址需在构建时通过 `VITE_SERVER_PRESETS` 加入，再在登录页选择。
 
 4. **Tailscale 联调（手机与服务器不在同一局域网）**：服务器按 `docs/deploy.md` §3.4 用 `tailscale serve` 提供 HTTPS
    （`https://chat-server.<tailnet>.ts.net`）；手机安装 Tailscale 并**确保已连接**（Android 通知栏/应用内显示 Connected，
-   设备需与服务器在同一 tailnet），然后在登录页/设置页把服务器地址填为该 HTTPS 地址。
+   设备需与服务器在同一 tailnet），把该 HTTPS 地址加入内置预设（`VITE_SERVER_PRESETS`）后在登录页选择。
    - 不要填 `127.0.0.1`：它指向手机自身，只在本机或 USB 端口映射（`adb reverse`）时有效。
    - MagicDNS 未开启时可用 `https://100.x.y.z` 形式访问（Tailscale 自带证书需域名，优先用 MagicDNS 域名）。
    - 登录页若提示「当前是本机回环地址」，按提示改为服务器可达地址即可。
@@ -334,7 +333,7 @@ D:\softWare\android-sdk\platform-tools\adb.exe reverse tcp:6580 tcp:6580
 | `adb devices` 为空 / `unauthorized` | 打开手机开发者选项与 USB 调试；换数据线（需支持数据传输）；手机上点「允许 USB 调试」；`adb kill-server && adb start-server` 后重试 |
 | `adb install` 报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | 新旧 APK 签名不同（keystore 变化）→ 先 `adb uninstall com.erisechat.mobile` 再安装（服务端聊天数据不受影响） |
 | `adb install` 报 `INSTALL_FAILED_VERSION_DOWNGRADE` | 新包 `versionCode` 比已安装的小；按 `major*10000+minor*100+patch` 递增后重打包 |
-| App 登录提示「无法连接服务器」 | ① 服务端是否已启动（`curl http://127.0.0.1:6580/api/health`）；② 登录页「服务器地址」是否已填写且「保存并检测」成功（打包态仅登录页/设置页可改）；③ USB 联调是否执行过 `adb reverse tcp:6580 tcp:6580`（拔插 USB 后需重做，`adb reverse --list` 确认）；④ 局域网/Tailscale 联调时服务器是否监听可达地址（`Kestrel__Endpoints__Http__Url=http://0.0.0.0:6580` 或 `tailscale serve`）且防火墙放行；⑤ 服务器地址不能填 `127.0.0.1`（除本机/USB 映射外）；⑥ Tailscale 场景确认手机 Tailscale 已连接且与服务器同一 tailnet |
+| App 登录提示「无法连接服务器」 | ① 服务端是否已启动（`curl http://127.0.0.1:6580/api/health`）；② 登录页「服务器」下拉是否选对（服务器 / 本机调试，打包态仅能选内置预设）；③ USB 联调是否执行过 `adb reverse tcp:6580 tcp:6580`（拔插 USB 后需重做，`adb reverse --list` 确认）；④ 局域网/Tailscale 联调时服务器是否监听可达地址（`Kestrel__Endpoints__Http__Url=http://0.0.0.0:6580` 或 `tailscale serve`）且防火墙放行；⑤ 服务器地址不能填 `127.0.0.1`（除本机/USB 映射外）；⑥ Tailscale 场景确认手机 Tailscale 已连接且与服务器同一 tailnet |
 | 手机访问 `/download` 打不开 | 开发默认只监听 `127.0.0.1:6580`；按 §5.5-C 用 `Kestrel__Endpoints__Http__Url=http://0.0.0.0:6580` 启动并放行防火墙（同一 Wi-Fi），或走 Tailscale Serve 的 HTTPS 地址 |
 | 页面白屏 | 确认打包前 `apps/web` 已用 `base: './'` 构建（M4-07）；重新执行 `cap sync` 后打包 |
 | 安装被拦截 | 允许「安装未知应用」；确认 APK 完整（对比下载页/`sha256sum` 输出的 SHA256） |

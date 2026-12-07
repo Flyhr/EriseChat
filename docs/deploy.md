@@ -473,7 +473,7 @@ sudo docker image rm erisechat-server:1.1.0
 ## 9. Windows 安装包与 Android APK 分发
 
 - 两个安装包放到 `/opt/erisechat/data/downloads/`，`GET /download`（及其 `/download/files/*` 直链）即可下载；
-- 客户端安装后登录，在「设置 → 连接与关于」配置服务器地址（内测用 `https://<host>.<tailnet>.ts.net`，公网用你的域名）；登录页不再提供地址编辑入口，桌面端首次连接地址见 `docs/desktop.md`；
+- 客户端登录页提供内置服务器预设下拉（默认 `https://<host>.<tailnet>.ts.net`，可切「本机调试」），不提供任意地址输入；其他地址需构建期通过 `VITE_SERVER_PRESETS` 加入预设，详见 `docs/desktop.md` 与 `docs/mobile.md`；
 - 客户端细节见 [docs/web.md](docs/web.md)、[docs/mobile.md](docs/mobile.md)。
 
 ---
