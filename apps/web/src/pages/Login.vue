@@ -1,18 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AppIcon from '../components/AppIcon.vue'
 import { authApi, type LoginResponse } from '../api/auth'
 import { chatWs } from '../core/ws'
-import {
-  getServerUrl,
-  isPackagedShell,
-  matchServerPreset,
-  normalizeServerUrl,
-  probeServerHealth,
-  resetServerUrl,
-  serverPresets,
-  setServerUrl,
-} from '../core/config'
+import { getServerUrl, isPackagedShell, serverPresets, setServerUrl } from '../core/config'
 import { isConversationIdLike, syncServerUrlToDesktop } from '../core/desktop'
 import { isInviteTokenLike } from '../core/inviteToken'
 import { friendlyError } from '../core/errorMessages'
@@ -44,46 +36,66 @@ const auth = useAuthStore()
 /** 致命关闭（被踢/登录失效）跳转登录页时携带的提示（M3-00）。 */
 const noticeMessage = ref(typeof route.query.notice === 'string' ? route.query.notice : '')
 
-/** Electron/APK 打包态（file:// 或 Capacitor http://localhost）：登录页需提供首启服务器地址配置，Web 同源部署不显示。 */
+/**
+ * Electron/APK 打包态（file:// 或 Capacitor http://localhost）：登录页提供服务器快速选择；
+ * Web 同源部署不显示。只保留预设地址，默认服务器地址，不再提供手动输入与「保存并检测」。
+ */
 const packagedShell = isPackagedShell()
-/** 「服务器地址」区块：默认折叠，未配置时自动展开提示首次填写。 */
-const serverEntryOpen = ref(packagedShell && getServerUrl() === '')
-const serverUrlInput = ref(getServerUrl())
-const serverConfigured = ref(getServerUrl().length > 0)
-const serverEntryTone = ref<'info' | 'success' | 'error'>('info')
-const serverEntryStatus = ref(serverConfigured.value ? '' : '首次使用请先填写服务器地址')
-/**
- * 已保存的是回环地址时提示不能用：127.0.0.1/localhost 只在本机或 USB 端口映射（adb reverse）时有效，
- * 手机经 Tailscale/局域网访问必须填服务器的可达地址。
- */
-const serverAddressIsLoopback = computed(() => {
-  if (!packagedShell || !serverConfigured.value) return false
-  try {
-    const host = new URL(serverUrlInput.value).hostname
-    return host === '127.0.0.1' || host === 'localhost' || host === '[::1]'
-  } catch {
-    return false
+const SERVER_LIST_ID = 'login-server-options'
+const serverPresetsList = serverPresets
+const serverRoot = ref<HTMLElement | null>(null)
+const serverTrigger = ref<HTMLButtonElement | null>(null)
+const serverOpen = ref(false)
+const serverUrl = ref(getServerUrl())
+
+function applyPreset(url: string): void {
+  serverUrl.value = url
+  setServerUrl(url)
+  void syncServerUrlToDesktop(url)
+}
+
+const activePreset = computed(() =>
+  serverPresetsList.find((preset) => preset.url === serverUrl.value),
+)
+const activePresetLabel = computed(
+  () => activePreset.value?.label ?? serverPresetsList[0]?.label ?? '服务器',
+)
+
+// 首启或旧版本保存过自定义地址时，回到默认预设，保证下拉始终有可选项。
+if (packagedShell) {
+  const saved = getServerUrl()
+  const matched = serverPresetsList.find((preset) => preset.url === saved)
+  const target = matched?.url ?? serverPresetsList[0]?.url
+  if (target && target !== saved) {
+    applyPreset(target)
+  } else if (target) {
+    serverUrl.value = target
   }
-})
-const serverSaving = ref(false)
-/**
- * F-31：服务器地址下拉预设（仅打包壳）——选中后立即保存并检测，便于「服务器 / 本机调试」快速切换；
- * 选「自定义」时保留手动输入，「保存并检测」按钮照旧可用。
- */
-const serverPresetKey = ref('custom')
-
-function syncServerPresetKey(): void {
-  if (!packagedShell) return
-  serverPresetKey.value = matchServerPreset(serverUrlInput.value)?.url ?? 'custom'
 }
 
-watch(serverUrlInput, syncServerPresetKey, { immediate: true })
-
-async function onServerPresetChange(): Promise<void> {
-  if (serverPresetKey.value === 'custom') return
-  serverUrlInput.value = serverPresetKey.value
-  await saveServerEntry()
+function selectPreset(url: string): void {
+  applyPreset(url)
+  serverOpen.value = false
+  errorMessage.value = ''
+  serverTrigger.value?.focus()
 }
+
+/** 点击下拉框外部或按 Esc 收起（不改变当前选择）。 */
+function onServerPointerDown(event: PointerEvent): void {
+  if (!serverOpen.value) return
+  const target = event.target as Node | null
+  if (target && serverRoot.value?.contains(target)) return
+  serverOpen.value = false
+}
+
+function onServerKeydown(event: KeyboardEvent): void {
+  if (!serverOpen.value || event.key !== 'Escape') return
+  serverOpen.value = false
+  serverTrigger.value?.focus()
+}
+
+document.addEventListener('pointerdown', onServerPointerDown)
+document.addEventListener('keydown', onServerKeydown)
 
 /** UI-03 批次3：密码显示/隐藏（只影响输入框 type，不记录任何日志）。 */
 const passwordVisible = ref(false)
@@ -121,47 +133,9 @@ const sendButtonLabel = computed(() => {
 function toErrorMessage(error: unknown): string {
   // 打包壳未配置/配错地址时网络失败：自动展开地址区块并引导检查（其余错误统一走 friendlyError）。
   if (packagedShell && error instanceof TypeError) {
-    serverEntryOpen.value = true
-    return '无法连接服务器：请先确认服务器地址'
+    return '无法连接服务器：请检查网络，或切换服务器地址'
   }
   return friendlyError(error)
-}
-
-/** 保存并检测服务器地址（仅打包壳）：先探测可达性（失败不阻断保存），再同步 localStorage 与桌面壳设置。 */
-async function saveServerEntry(): Promise<void> {
-  if (serverSaving.value) return
-  const normalized = normalizeServerUrl(serverUrlInput.value)
-  if (!normalized) {
-    serverEntryTone.value = 'error'
-    serverEntryStatus.value = '请输入合法的 http(s) 地址，例如 https://chat.example.com'
-    return
-  }
-  serverSaving.value = true
-  serverEntryTone.value = 'info'
-  serverEntryStatus.value = '正在检测服务…'
-  const probe = await probeServerHealth(normalized)
-  const saved = setServerUrl(normalized)
-  await syncServerUrlToDesktop(normalized)
-  serverConfigured.value = saved
-  serverUrlInput.value = normalized
-  serverSaving.value = false
-  if (probe.ok) {
-    serverEntryTone.value = 'success'
-    serverEntryStatus.value = `服务可达${probe.version ? `（v${probe.version}）` : ''}，已保存，请登录`
-  } else {
-    serverEntryTone.value = 'error'
-    serverEntryStatus.value = `${probe.message}；地址已保存，可稍后重试`
-  }
-}
-
-/** 清除服务器地址（仅打包壳）：回退同源/构建期默认，并同步清空桌面壳设置。 */
-async function clearServerEntry(): Promise<void> {
-  resetServerUrl()
-  await syncServerUrlToDesktop('')
-  serverUrlInput.value = ''
-  serverConfigured.value = false
-  serverEntryTone.value = 'info'
-  serverEntryStatus.value = '首次使用请先填写服务器地址'
 }
 
 function startCooldown(seconds: number): void {
@@ -180,7 +154,11 @@ function stopCooldown(): void {
   }
 }
 
-onBeforeUnmount(stopCooldown)
+onBeforeUnmount(() => {
+  stopCooldown()
+  document.removeEventListener('pointerdown', onServerPointerDown)
+  document.removeEventListener('keydown', onServerKeydown)
+})
 
 function switchMode(next: Mode): void {
   mode.value = next
@@ -356,77 +334,49 @@ function applySession(response: LoginResponse): void {
           {{ mode === 'reset' ? '找回密码' : mode === 'register' ? '创建账号' : '欢迎回来' }}
         </h2>
 
-        <!-- 打包壳（桌面/APK）首启配置服务器地址；Web 同源部署不显示。 -->
-        <div v-if="packagedShell" class="login-server">
+        <!-- 打包壳（桌面/APK）：服务器地址只保留预设，点击下拉框就地展开。 -->
+        <div v-if="packagedShell" ref="serverRoot" class="login-server">
           <button
-            class="login-server__toggle"
+            ref="serverTrigger"
+            class="login-server__trigger"
             type="button"
-            :aria-expanded="serverEntryOpen"
-            @click="serverEntryOpen = !serverEntryOpen"
+            aria-haspopup="listbox"
+            :aria-expanded="serverOpen"
+            :aria-controls="SERVER_LIST_ID"
+            @click="serverOpen = !serverOpen"
+            @keydown.down.prevent="serverOpen = true"
           >
-            <span class="login-server__title">服务器地址</span>
-            <span class="login-server__current">{{ serverConfigured ? serverUrlInput : '未配置' }}</span>
-            <span class="login-server__action">{{ serverEntryOpen ? '收起' : '设置' }}</span>
+            <span class="login-server__value">{{ activePresetLabel }}</span>
+            <AppIcon
+              name="caretDown"
+              :size="16"
+              class="login-server__caret"
+              :class="{ 'login-server__caret--open': serverOpen }"
+            />
           </button>
-          <p v-if="serverAddressIsLoopback" class="login-server__hint" role="note">
-            当前是本机回环地址，仅在本机 USB 调试（adb reverse）时可用；手机经 Tailscale/局域网访问时，
-            请改填服务器的可达地址（如 <code>https://chat-server.&lt;tailnet&gt;.ts.net</code> 或
-            <code>http://&lt;电脑IPv4&gt;:6580</code>）。
-          </p>
-          <div v-if="serverEntryOpen" class="login-server__panel">
-            <label class="login-server__field" for="login-server-preset">
-              <span class="login-form__label">快速选择</span>
-              <select
-                id="login-server-preset"
-                v-model="serverPresetKey"
-                class="login-server__select"
-                @change="onServerPresetChange"
-              >
-                <option v-for="preset in serverPresets" :key="preset.url" :value="preset.url">
-                  {{ preset.label }}
-                </option>
-                <option value="custom">自定义地址…</option>
-              </select>
-            </label>
-            <label class="login-server__field" for="login-server-url">
-              <span class="login-form__label">服务器地址</span>
-              <input
-                id="login-server-url"
-                v-model="serverUrlInput"
-                type="url"
-                inputmode="url"
-                autocomplete="url"
-                placeholder="https://chat-server.xxx.ts.net"
-                @keydown.enter.prevent="saveServerEntry"
-              />
-            </label>
-            <p
-              v-if="serverEntryStatus"
-              class="login-server__status"
-              :class="`login-server__status--${serverEntryTone}`"
-              role="status"
-            >
-              {{ serverEntryStatus }}
-            </p>
-            <div class="login-server__actions">
+          <ul
+            v-if="serverOpen"
+            :id="SERVER_LIST_ID"
+            class="login-server__menu"
+            role="listbox"
+            aria-label="服务器地址"
+          >
+            <li v-for="preset in serverPresetsList" :key="preset.url">
               <button
-                class="login-server__save"
+                class="login-server__option"
                 type="button"
-                :disabled="serverSaving"
-                @click="saveServerEntry"
+                role="option"
+                :aria-selected="preset.url === activePreset?.url"
+                @click="selectPreset(preset.url)"
               >
-                {{ serverSaving ? '检测中…' : '保存并检测' }}
+                <span class="login-server__option-text">
+                  <span class="login-server__option-label">{{ preset.label }}</span>
+                  <span class="login-server__option-url">{{ preset.url }}</span>
+                </span>
+                <AppIcon v-if="preset.url === activePreset?.url" name="check" :size="16" />
               </button>
-              <button
-                v-if="serverConfigured"
-                class="login-server__clear"
-                type="button"
-                @click="clearServerEntry"
-              >
-                清除
-              </button>
-            </div>
-          </div>
+            </li>
+          </ul>
         </div>
 
         <div v-if="mode !== 'reset'" class="login-modes" role="tablist" aria-label="登录方式">
@@ -645,155 +595,107 @@ function applySession(response: LoginResponse): void {
   font-weight: var(--ec-font-weight-semibold);
 }
 
-/* 打包壳首启服务器地址区块（默认折叠；未配置时自动展开）。 */
+/* 打包壳服务器选择：收起时是一行，点击后在原位展开选项列表。 */
 .login-server {
+  position: relative;
   margin: var(--ec-space-3) 0 var(--ec-space-4);
-  overflow: hidden;
-  background: var(--ec-nav-bg);
-  border: 1px solid var(--ec-border);
-  border-radius: var(--ec-radius-input);
 }
 
-.login-server__toggle {
+.login-server__trigger {
   display: flex;
   gap: var(--ec-space-2);
   align-items: center;
   width: 100%;
-  padding: 8px var(--ec-space-3);
-  border: none;
-  background: transparent;
-  color: var(--ec-text-secondary);
-  font-size: var(--ec-font-size-small);
+  min-height: var(--ec-touch-target);
+  padding: 0 var(--ec-space-3);
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius-input);
+  background: var(--ec-surface);
+  color: var(--ec-text-primary);
+  font-size: var(--ec-font-size-body);
   text-align: left;
   cursor: pointer;
 }
 
-.login-server__title {
-  flex: none;
-  font-weight: var(--ec-font-weight-semibold);
+.login-server__trigger:focus-visible {
+  outline: 2px solid var(--ec-brand-600);
+  outline-offset: 1px;
 }
 
-.login-server__current {
+.login-server__value {
   flex: 1 1 auto;
   overflow: hidden;
-  color: var(--ec-text-tertiary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.login-server__action {
+.login-server__caret {
   flex: none;
+  color: var(--ec-text-tertiary);
+  transition: transform var(--ec-transition-base) var(--ec-ease);
+}
+
+.login-server__caret--open {
+  transform: rotate(180deg);
+}
+
+.login-server__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 4px;
+  background: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius-panel);
+  box-shadow: var(--ec-shadow-md);
+  list-style: none;
+}
+
+.login-server__option {
+  display: flex;
+  gap: var(--ec-space-2);
+  align-items: center;
+  width: 100%;
+  min-height: var(--ec-touch-target);
+  padding: 4px var(--ec-space-2);
+  border: none;
+  border-radius: var(--ec-radius-sm);
+  background: transparent;
+  color: var(--ec-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.login-server__option:hover,
+.login-server__option:focus-visible {
+  background: var(--ec-surface-hover);
+}
+
+.login-server__option[aria-selected='true'] {
   color: var(--ec-brand-600);
 }
 
-.login-server__hint {
-  margin: 0;
-  padding: 0 var(--ec-space-3) var(--ec-space-2);
-  color: var(--ec-text-secondary);
-  font-size: var(--ec-font-size-small);
-  line-height: 1.5;
-}
-
-.login-server__hint code {
-  font-size: inherit;
-  word-break: break-all;
-}
-
-.login-server__panel {
+.login-server__option-text {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--ec-space-2);
-  padding: 0 var(--ec-space-3) var(--ec-space-3);
-  border-top: 1px solid var(--ec-border);
+  gap: 2px;
+  min-width: 0;
 }
 
-.login-server__field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: var(--ec-space-3);
-}
-
-.login-server__field input {
-  width: 100%;
-  padding: 10px var(--ec-space-3);
-  border: 1px solid var(--ec-border);
-  border-radius: var(--ec-radius-input);
-  outline: none;
-  color: var(--ec-text-primary);
+.login-server__option-label {
   font-size: var(--ec-font-size-body);
-  box-sizing: border-box;
-  transition: border-color var(--ec-transition-fast) var(--ec-ease);
 }
 
-.login-server__field input:focus {
-  border-color: var(--ec-brand-600);
-}
-
-/* F-31：服务器地址下拉预设，外观与输入框一致。 */
-.login-server__select {
-  width: 100%;
-  padding: 10px var(--ec-space-3);
-  border: 1px solid var(--ec-border);
-  border-radius: var(--ec-radius-input);
-  outline: none;
-  background: var(--ec-surface);
-  color: var(--ec-text-primary);
-  font-size: var(--ec-font-size-body);
-  box-sizing: border-box;
-  cursor: pointer;
-}
-
-.login-server__select:focus {
-  border-color: var(--ec-brand-600);
-}
-
-.login-server__status {
-  margin: 0;
+.login-server__option-url {
+  overflow: hidden;
+  color: var(--ec-text-tertiary);
   font-size: var(--ec-font-size-small);
-  line-height: 1.5;
-}
-
-.login-server__status--info {
-  color: var(--ec-text-secondary);
-}
-
-.login-server__status--success {
-  color: var(--ec-success);
-}
-
-.login-server__status--error {
-  color: var(--ec-danger);
-}
-
-.login-server__actions {
-  display: flex;
-  gap: var(--ec-space-2);
-}
-
-.login-server__save {
-  padding: 8px var(--ec-space-4);
-  border: 1px solid var(--ec-brand-600);
-  border-radius: var(--ec-radius-input);
-  background: var(--ec-brand-600);
-  color: var(--ec-text-inverse);
-  font-size: var(--ec-font-size-secondary);
-  cursor: pointer;
-}
-
-.login-server__save:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.login-server__clear {
-  padding: 8px var(--ec-space-4);
-  border: 1px solid var(--ec-border);
-  border-radius: var(--ec-radius-input);
-  background: var(--ec-surface);
-  color: var(--ec-text-secondary);
-  font-size: var(--ec-font-size-secondary);
-  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .login-modes {
