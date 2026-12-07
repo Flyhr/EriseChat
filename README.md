@@ -12,8 +12,8 @@
 - **技术骨架**：一套 Vue 3 前端核心复用到 Web / Windows（Electron）/ Android（Capacitor）；服务端是唯一事实源，客户端 IndexedDB 只是缓存。
 - **里程碑**：M0~M5 已完成（2026-10-26；M4 交付 Windows 安装包与 `GET /download`，M5 产出 Android APK）；**M6（100 连接稳定性、备份恢复演练、10~20 人内测）未开始**。F 系列后续能力的逐项流水账已移至 `docs/internal-plan.md` 附录 D（本地文档，不入库）。
 - **能力现状**：协议 [protocol/protocol.md](protocol/protocol.md) 共 **23 个 type**、`protocolVersion=1`；表结构 [protocol/schema.sql](protocol/schema.sql) 共 **13 张表**。邮箱验证码/密码登录与 JWT、单聊/群聊、文本/图片/文件/语音消息、`seq` 严格递增与 `clientMsgId` 幂等、断线补拉与 IndexedDB 缓存、已读/typing/在线状态、消息搜索与会话内搜索、撤回与编辑、多选与附件转发、服务端收藏跨设备同步、好友/群资料/群头像/群置顶/共享文件/自定义表情/@提及/群主转让、群成员资料卡（F-41）、附件上传队列、文本链接识别与安全打开（F-07）、客户端更新检查（F-29）均已落地；**多端在线为每账号默认 3 个连接（`App:MaxConnectionsPerUser` 可配 1~10），超限踢最早建立的连接（`kicked` + 4001），已读通过 `read.updated` 同步本人其他连接**（F-22）；Android 后台消息提醒由原生前台服务提供（F-39，真机验收待执行）。
-- **交付物与版本**：Windows `EriseChat-Setup-1.2.0.exe`、Android `EriseChat-1.2.0.apk`、Web 前端与服务端均为 **1.2.0**（三端与服务端一致，`protocolVersion` 仍为 1）；命名统一为 EriseChat 后 `appId`/`applicationId` 与 JWT issuer/audience 变更，**旧版客户端需卸载重装、1.2.0 上线后所有用户需重新登录**（见 [docs/desktop.md](docs/desktop.md) §2.1、[docs/mobile.md](docs/mobile.md) §2.1）。
-- **未完成与风险**：M6 稳定性与备份恢复演练、公网部署与 SMTP 发码通道、1.2.0 exe/APK 全新安装与登录收发验收、F-39 N01~N12 真机验收、F-40 回归测试、10~20 人内测尚未执行；服务器需按 [docs/deploy.md](docs/deploy.md) §7.3 / [docs/update-deploy.md](docs/update-deploy.md) §11 完成旧命名迁移。代码已提交（`39c2ac6` 全量命名统一，HEAD `6060caf`），**测试 / E2E 仍未运行**（按 `AGENTS.md` §11.2 默认不跑，需执行时按 §11.4 申请）。
+- **交付物与版本**：Windows `EriseChat-Setup-1.3.0.exe`、Android `EriseChat-1.3.0.apk`、Web 前端与服务端均为 **1.3.0**（三端与服务端一致，`protocolVersion` 仍为 1）；1.3.0 重建了发布签名，**旧正式版需先卸载再安装**（覆盖安装会因签名不一致失败），见 [docs/desktop.md](docs/desktop.md) §2.1、[docs/mobile.md](docs/mobile.md) §2.1。
+- **未完成与风险**：M6 稳定性与备份恢复演练、公网部署与 SMTP 发码通道、1.3.0 exe 安装验收、F-39 N01~N12 真机验收、F-40 回归测试、10~20 人内测尚未执行；服务器需按 [docs/deploy.md](docs/deploy.md) §7.3 / [docs/update-deploy.md](docs/update-deploy.md) §11 完成旧命名迁移。代码已提交（`39c2ac6` 全量命名统一，HEAD `6060caf`），**测试 / E2E 仍未运行**（按 `AGENTS.md` §11.2 默认不跑，需执行时按 §11.4 申请）。
 - **目标周期**：约 6~7 周 MVP（Windows 安装包 + Android APK + 服务器云端部署 + 可用聊天闭环；**iPhone 不在本期**）。
 - **成本**：软件授权 0 元；云服务器约 60~150 元/月（域名已有；TLS、邮件额度、Android 签名均免费）。
 
@@ -94,11 +94,11 @@ npm run build:file   # 壳产物 apps/web/dist/file（Electron / Android，相�
 
 # Windows 壳（开发态需先启动上面的 Web dev server；安装包 M4 已产出，安装/打包见 docs/desktop.md）
 cd apps/desktop && npm install && npm run dev   # Electron 加载 http://127.0.0.1:5173
-npm run dist                                    # NSIS 安装包（apps/desktop/dist/EriseChat-Setup-1.2.0.exe，不入库）
+npm run dist                                    # NSIS 安装包（apps/desktop/dist/EriseChat-Setup-1.3.0.exe，不入库）
 
-# Android 壳（Web 资源打进 APK；APK 1.2.0 已产出，打包环境与安装见 docs/mobile.md）
+# Android 壳（Web 资源打进 APK；APK 1.3.0 已产出，打包环境与安装见 docs/mobile.md）
 cd apps/mobile && npm install && npm run sync
-bash infra/build-apk.sh 1.2.0   # 产出 data/downloads/EriseChat-1.2.0.apk（不入库；需 JDK 21 + Android SDK）
+bash infra/build-apk.sh 1.3.0   # 产出 data/downloads/EriseChat-1.3.0.apk（不入库；需 JDK 21 + Android SDK）
 
 # M3 端到端验收（一次性脚本，docs/test/ 不入库；需服务端以 Development 启动并监听 6580）
 ERISECHAT_PYTHON=python node docs/test/m3-e2e.mjs
@@ -113,7 +113,7 @@ sudo bash infra/backup.sh                       # 服务器备份（每日 cron 
 # 备用（无 Docker 环境）：publish-linux.sh + install.sh，见 docs/deploy.md 附录
 ```
 
-> 完整命令清单见 [AGENTS.md](AGENTS.md) §8；M1 服务端与 M2/M3 Web 端已完成（认证/WS/消息/补拉/登录注册/会话列表/聊天页/群聊/图片文件/已读/typing/在线状态），M4 已交付 Windows 安装包、`GET /download` 下载页与 `infra/` 部署脚本/`docs/deploy.md`；M5 已产出 Android APK、F-27 统一打包 1.1.0 已发布（历史版本，当前为 1.2.0）（`GET /download` 可下载，安装说明见 [docs/mobile.md](docs/mobile.md)）；本机两个浏览器仍可直接完成登录与互发验证（端到端验收脚本见上方 `m3-e2e.mjs`，一次性，不入库）。
+> 完整命令清单见 [AGENTS.md](AGENTS.md) §8；M1 服务端与 M2/M3 Web 端已完成（认证/WS/消息/补拉/登录注册/会话列表/聊天页/群聊/图片文件/已读/typing/在线状态），M4 已交付 Windows 安装包、`GET /download` 下载页与 `infra/` 部署脚本/`docs/deploy.md`；M5 已产出 Android APK、F-27 统一打包 1.1.0 已发布（历史版本，当前为 1.3.0）（`GET /download` 可下载，安装说明见 [docs/mobile.md](docs/mobile.md)）；本机两个浏览器仍可直接完成登录与互发验证（端到端验收脚本见上方 `m3-e2e.mjs`，一次性，不入库）。
 
 ## 重要边界（内部使用说明）
 
@@ -126,5 +126,5 @@ sudo bash infra/backup.sh                       # 服务器备份（每日 cron 
 
 ## 下一步
 
-1. **已完成**：M0~M5 里程碑；F 系列后续能力（消息搜索 F-11、会话内搜索 F-19、会话置顶/免打扰 F-10、个人资料 F-12、账号安全 F-13、群资料 F-14、群头像 F-23、共享文件 F-15、自定义表情 F-21、消息撤回/编辑 F-18、多端在线 F-22、语音消息 F-28、客户端更新检查 F-29、后台提醒 F-39、多选与附件转发 F-40、群成员资料卡 F-41、链接识别与安全打开 F-07）与 UI-00~UI-05 改造；1.2.0 全量命名统一与三端产物重打均已提交。
-2. **下一步（真实待办，均未执行）**：① 1.2.0 exe/APK 全新安装与登录收发验收；② F-39 N01~N12 真机验收；③ F-40 回归测试；④ M6 稳定性、备份恢复演练与 10~20 人内测；⑤ 公网部署与 SMTP 发码通道；⑥ 服务器按 [docs/deploy.md](docs/deploy.md) §7.3 / [docs/update-deploy.md](docs/update-deploy.md) §11 完成旧命名迁移。按 `AGENTS.md` §11.2 默认不运行测试，需执行时按 §11.4 先申请。
+1. **已完成**：M0~M5 里程碑；F 系列后续能力（消息搜索 F-11、会话内搜索 F-19、会话置顶/免打扰 F-10、个人资料 F-12、账号安全 F-13、群资料 F-14、群头像 F-23、共享文件 F-15、自定义表情 F-21、消息撤回/编辑 F-18、多端在线 F-22、语音消息 F-28、客户端更新检查 F-29、后台提醒 F-39、多选与附件转发 F-40、群成员资料卡 F-41、链接识别与安全打开 F-07）与 UI-00~UI-05 改造；1.2.0 全量命名统一与三端产物重打均已提交；1.3.0 已重建签名并部署服务端、Web、Android 与 Windows 产物。
+2. **下一步（真实待办，均未执行）**：① 1.3.0 exe 安装验收；② F-39 N01~N12 真机验收；③ F-40 回归测试；④ M6 稳定性、备份恢复演练与 10~20 人内测；⑤ 公网部署与 SMTP 发码通道；⑥ 服务器按 [docs/deploy.md](docs/deploy.md) §7.3 / [docs/update-deploy.md](docs/update-deploy.md) §11 完成旧命名迁移。按 `AGENTS.md` §11.2 默认不运行测试，需执行时按 §11.4 先申请。
