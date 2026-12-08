@@ -75,6 +75,10 @@ function labelOf(item: Destination): string {
 <style scoped>
 /* 悬浮式底栏：外侧留白 12px、本体 58px，安全区只在底部补一次（页面不再重复补）。 */
 .android-nav {
+  /* 页面级 fixed 渐变背板在 .android-layout__body（z-index: 1）的层叠上下文内，会盖住静态底栏；
+     底栏提到 2，保证任何列表页的背板都压在底栏之下。 */
+  position: relative;
+  z-index: 2;
   display: flex;
   flex: none;
   align-items: stretch;

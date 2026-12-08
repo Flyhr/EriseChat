@@ -462,34 +462,37 @@ export default defineComponent({
       </li>
     </ul>
 
-    <div
-      v-if="menu"
-      ref="menuRef"
-      class="favorite-menu"
-      role="menu"
-      aria-label="收藏操作"
-      :style="menuStyle"
-      @keydown="onMenuKeydown"
-    >
-      <button
-        class="favorite-menu__item"
-        type="button"
-        role="menuitem"
-        :disabled="!menu.item.available"
-        @click="menuForward"
+    <!-- 菜单挂到 body：底栏在 body 的层叠上下文之外，留在页面内会被底栏盖住。 -->
+    <Teleport to="body">
+      <div
+        v-if="menu"
+        ref="menuRef"
+        class="favorite-menu"
+        role="menu"
+        aria-label="收藏操作"
+        :style="menuStyle"
+        @keydown="onMenuKeydown"
       >
-        转发
-      </button>
-      <button class="favorite-menu__item" type="button" role="menuitem" @click="menuSelect">多选</button>
-      <button
-        class="favorite-menu__item favorite-menu__item--danger"
-        type="button"
-        role="menuitem"
-        @click="menuDelete"
-      >
-        删除
-      </button>
-    </div>
+        <button
+          class="favorite-menu__item"
+          type="button"
+          role="menuitem"
+          :disabled="!menu.item.available"
+          @click="menuForward"
+        >
+          转发
+        </button>
+        <button class="favorite-menu__item" type="button" role="menuitem" @click="menuSelect">多选</button>
+        <button
+          class="favorite-menu__item favorite-menu__item--danger"
+          type="button"
+          role="menuitem"
+          @click="menuDelete"
+        >
+          删除
+        </button>
+      </div>
+    </Teleport>
 
     <AppDialog
       :open="pendingDelete !== null"
