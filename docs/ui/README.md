@@ -227,8 +227,8 @@
 
 ### Android 收藏页视觉对齐（2026-11-25）
 
-- 浅色整页用一层固定渐变背板（`::before`，粉紫 → 浅蓝 → 薄荷），页面滚动与底栏周边共用同一张背景；深色不叠加渐变，沿用 `--ec-bg-canvas`。
-- 搜索胶囊改半透明表面（`rgb(255 255 255 / 66%)` + `backdrop-filter: blur(14px)`，深色 `rgb(22 34 58 / 68%)`），仍是 44px、左置图标、品牌聚焦描边；占位文字改用 `--ec-text-secondary`，保证在渐变最深处也有 ≥4.5:1。
+- 浅色整页原用页面级 `::before` 固定渐变背板（粉紫 → 浅蓝 → 薄荷）；2026-12-09 已上移为布局层共享背板，三个一级页共用，见下节。
+- 搜索胶囊为半透明表面 + `backdrop-filter: blur(14px)`，44px、左置图标、品牌聚焦描边；2026-12-09 起表面改由 `--ec-search-*` token 提供并扩展到消息、联系人页，见下节。
 - 列表由卡片改为透明紧凑行：44px 圆头像 + 15px/600 昵称 + 13px 单行摘要；消息类型、来源会话与收藏时间只在收藏详情展示。
 - 分类胶囊降权为透明底、当前项品牌色，触达仍为 44px；「更多」下拉入口不再带白底与阴影（2026-11-28 已改回玻璃胶囊，见下节）。
 - 列表整页滚动并隐藏滚动条；多选时沿用负边距高亮行与半透明工具条，底栏仍隐藏。
@@ -247,6 +247,24 @@
 - 实测（PKB110，azure / dark）：面板 344×196.5 @ (8, 92)，首行分类块 104×44，网格块 104×44、行距 8；展开前后第一张卡片 `top` 都是 148px（列表零位移）；Esc 关闭后焦点为 `.favorite-filters__toggle`，点收起按钮同样回到箭头，选中分类后焦点落在对应的收起行胶囊；深色面板 `#0b1220` + 分类块 `#16223a` 分层正常。
 - 实现：`apps/web/src/components/FavoriteFilters.vue` 的 `variant: 'scroll' | 'drawer'`（默认 `scroll`，`apps/web/src/android/pages/AndroidFavorites.vue` 传 `drawer`）；`AppIcon` 新增 `caretDown`（`PhCaretDown`）、`squaresFour`（`PhSquaresFour`）与可选 `weight`（默认 `regular`）。Web / Windows 收藏页仍是原来的「⋯」菜单 + 横向滚动。
 - 本节取代同日早先的浮窗版（328×112、两行 4+2 小胶囊）；截图：`docs/test/fav-drawer-panel-*.png`（本地保留，不入库）。
+
+### Android 收藏分类胶囊与消息页对齐（2026-12-09）
+
+- 收起行胶囊改为与消息页筛选胶囊同规格：32px 高、`--ec-surface` 白底 + `--ec-border-soft` 描边、12px（`--ec-font-size-secondary`）、500 字重、左右 16px 内边距、间距 8px 且左对齐；当前分类保持品牌实底反白。
+- 行末抽屉箭头同步回落到组件默认 32×32 白底圆钮（去掉玻璃底与阴影），箭头图标仍为 18px bold；展开面板、选中提升、焦点归还与 Esc 行为沿用 2026-11-28 抽屉实现，面板样式不变。
+- 收起行外边距改为 4 / 16 / 12，行高由 44 降为 32；收起行总高仍为 48px，收藏列表首行位置不变。
+- 360px 宽下 4 个分类 + 箭头的估算占用约 281 / 288px，可完整显示；320px 下收起行横向滚动，箭头不压缩。本轮按用户要求只做构建验证，未做真机复验。
+
+### Android 三页渐变背景与搜索表面统一（2026-12-09）
+
+- 背景改由布局层统一提供：`apps/web/src/android/AndroidLayout.vue` 首个子节点 `.android-layout__ambient`（`position: fixed; inset: 0; z-index: 0; pointer-events: none`）以 `--ec-bg-canvas` + `--ec-ambient-gradient` 铺满视口；`.android-layout__body` 的 z-index 1 与底栏 z-index 2 不变，渐变与底栏、安全区连续。
+- 新增 token `--ec-ambient-gradient`：浅色为四角 radial（左上 `#e2f3fe`、右上 `#eae8ff`、左下 `#f1eef9`、右下 `#d2f3f0`）叠在 `#eef3fe → #eff2fc → #e7f2f7` 基底上；深色为 `none`，回落到 `--ec-bg-canvas`。值写在 `styles/variables.css`，`themes/azure.css` 与 `themes/dark.css` 同步登记。
+- 三个一级列表页透出背板：消息页 `.chat-page:not(.chat-page--conversation)` 与 `.chat-page__list`、联系人 `.contacts-page` 与 `.contacts-page__list`、收藏 `.favorites-page` 均改为透明；收藏页删除原页面级 `::before` 渐变与 `> *` 层叠块，分类抽屉的 `z-index: 2` 保留。聊天详情与设置页背景本轮不动。
+- 搜索表面 token 化：新增 `--ec-search-surface` / `--ec-search-surface-focus`（浅色 66% / 82% 白，深色 68% / 84% 深蓝）。三页统一 44px、左放大镜、`backdrop-filter: blur(14px) saturate(120%)`，常态不设描边；Naive UI 自带边框层置透明，只在聚焦时显示一条品牌描边。消息页搜索与右侧「+」由 40 提到 44，收藏页硬编码 rgba 与深色覆盖删除。
+- 联系人「好友 / 申请」页签与消息页筛选胶囊拉平：高度 44 → 32px、间距 12 → 8px，行内边距 4 / 16 / 12，行总高 56 → 48px。
+- 渐变上直接显示的文字改用 `--ec-text-secondary`（消息预览与时间、联系人分组标题、收藏「原消息不可用」），白色表面内部仍用 tertiary。按四角采样计算：primary 14.78–15.62:1、secondary 6.40–6.77:1，均 ≥4.5；tertiary 4.14–4.38 仅用于白卡 / 胶囊内部。
+- 本轮不动：联系人白卡与 tabs、消息筛选胶囊、收藏分类胶囊、白色底栏、聊天详情顶栏（按用户“这批放在聊天详情顶栏之前”）。
+- 验证：`npm run build:android`、`npm run build`、`npm run build:file` 通过；PKB110 真机 360dp 三页浅色、收藏页深色、390dp 三页浅色与收藏页软键盘截图见 `docs/test/verify-data/android-bg-*.png`（本地保留，不入库）。软键盘弹出时底栏按既有 `keyboardOpen` 逻辑隐藏；三页 computed 背景均透明、搜索均为 44px 且同为 search token。
 
 ### 会话未读角标（2026-11-21）
 
