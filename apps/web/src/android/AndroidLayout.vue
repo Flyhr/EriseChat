@@ -1,25 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
+import { RouterView } from 'vue-router'
 import AndroidNavigation from './AndroidNavigation.vue'
 
 defineProps<{ showBottomNav: boolean }>()
-
-const route = useRoute()
-
-// 三个一级列表页共享一张渐变背板（画板 01-messages / 03-contacts / 04-favorites 取样一致）；
-// 会话详情、设置与二级页面沿用各自画布，避免聊天内容的可读性依赖背板。
-const listRoutes = new Set(['chat', 'contacts', 'favorites'])
-const showBackdrop = computed(() => {
-  const name = route.name
-  if (typeof name !== 'string' || !listRoutes.has(name)) return false
-  return !(name === 'chat' && route.params.conversationId)
-})
 </script>
 
 <template>
   <div class="android-layout">
-    <div v-if="showBackdrop" class="android-layout__backdrop" aria-hidden="true"></div>
+    <div class="android-layout__ambient" aria-hidden="true" />
     <main class="android-layout__body">
       <RouterView />
     </main>
@@ -28,21 +16,21 @@ const showBackdrop = computed(() => {
 </template>
 
 <style scoped>
-/* 画布由 body 提供（styles/global.css），列表页的背板由下方 fixed 元素绘制。 */
+/* 三个一级列表页共享一张固定在视口上的渐变背板；深色由 --ec-ambient-gradient 关闭。 */
+.android-layout__ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--ec-bg-canvas);
+  background-image: var(--ec-ambient-gradient);
+}
+
 .android-layout {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
-}
-
-/* 固定背板：列表滚动时背景不动，内容与底栏周边共用一张连续渐变。 */
-.android-layout__backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: var(--ec-android-backdrop);
 }
 
 .android-layout__body {

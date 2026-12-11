@@ -2,9 +2,14 @@
    仅在 Android 调用处生效：不改 ConversationList / ConversationItem / SearchInput 的默认样式，
    共用组件的 props、emit、职责保持原样。 */
 
-/* 列表容器：中性画布、无右侧分隔线。 */
+/* 列表页透出布局层渐变背板；聊天详情页保持原画布。 */
+.chat-page:not(.chat-page--conversation) {
+  background: transparent;
+}
+
+/* 列表容器：透出共享背板、无右侧分隔线。 */
 .chat-page__list {
-  background: var(--ec-bg-canvas);
+  background: transparent;
   border-right: none;
 }
 
@@ -32,17 +37,25 @@
   border-bottom: none;
 }
 
-/* 搜索胶囊：白底、40px 高、细描边（图标位置沿用组件现状，未改共用模板）。 */
+/* 搜索胶囊：44px 高、半透明表面 + 模糊，与联系人、收藏页同一规格。 */
 .chat-page__list :deep(.ec-search-input .n-input) {
-  height: 40px;
+  height: var(--ec-touch-target);
   padding-inline: var(--ec-space-3);
-  border-color: var(--ec-border-soft);
-  background: var(--ec-surface);
+  border: 1px solid transparent;
+  background: var(--ec-search-surface);
   box-shadow: var(--ec-shadow-sm);
+  backdrop-filter: blur(14px) saturate(120%);
+}
+
+/* 去掉 Naive UI 自带的边框层，避免与上面的聚焦描边叠成双层轮廓。 */
+.chat-page__list :deep(.ec-search-input .n-input__border),
+.chat-page__list :deep(.ec-search-input .n-input__state-border) {
+  border-color: transparent;
 }
 
 .chat-page__list :deep(.ec-search-input:focus-within .n-input) {
   border-color: var(--ec-brand-500);
+  background: var(--ec-search-surface-focus);
 }
 
 .chat-page__list :deep(.ec-search-input .n-input__input-el) {
@@ -53,12 +66,12 @@
   color: var(--ec-text-tertiary);
 }
 
-/* 发起聊天：40px 圆形白底按钮，与搜索同高。 */
+/* 发起聊天：44px 圆形按钮，与搜索同高。 */
 .chat-page__list :deep(.ec-conversation-list__create) {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  min-height: 40px;
+  width: var(--ec-touch-target);
+  height: var(--ec-touch-target);
+  min-width: var(--ec-touch-target);
+  min-height: var(--ec-touch-target);
   border: 1px solid var(--ec-border-soft);
   border-radius: var(--ec-radius-full);
   background: var(--ec-surface);
@@ -107,11 +120,12 @@
 }
 
 .chat-page__list :deep(.conversation-item__preview) {
-  color: var(--ec-text-tertiary);
+  color: var(--ec-text-secondary);
   font-size: var(--ec-font-size-mobile-list-sub);
 }
 
 .chat-page__list :deep(.conversation-item__time) {
+  color: var(--ec-text-secondary);
   font-size: var(--ec-font-size-small);
 }
 

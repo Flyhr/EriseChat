@@ -108,12 +108,6 @@ export default defineComponent({
       openMenuForCard(item, (event.currentTarget as HTMLElement).closest<HTMLElement>('.favorite-item'))
     }
 
-    function onMenuKeydown(event: KeyboardEvent): void {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      closeMenu(true)
-    }
-
     // 鼠标右键：按光标位置打开同一菜单，取代原生的系统菜单。
     function onCardContextMenu(event: MouseEvent, item: FavoriteItem): void {
       event.preventDefault()
@@ -303,7 +297,6 @@ export default defineComponent({
       onCardContextMenu,
       onTriggerClick,
       onTriggerKeydown,
-      onMenuKeydown,
       onForwardClose,
       onForwarded,
       forwardOpen,
@@ -471,7 +464,6 @@ export default defineComponent({
         role="menu"
         aria-label="收藏操作"
         :style="menuStyle"
-        @keydown="onMenuKeydown"
       >
         <button
           class="favorite-menu__item"

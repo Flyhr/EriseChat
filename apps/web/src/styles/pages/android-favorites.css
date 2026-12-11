@@ -1,39 +1,14 @@
-/* Android 收藏页：浅色沿用画板的柔和渐变，列表为紧凑行；只在 Android 调用处生效。 */
+/* Android 收藏页：背景由布局层共享渐变背板提供，列表为紧凑行；只在 Android 调用处生效。 */
 .favorites-page {
   position: relative;
   min-height: 100%;
   padding: 0 0 var(--ec-space-4);
-  background: var(--ec-bg-canvas);
+  background: transparent;
 }
 
-/* 渐变背板固定在视口上：页面内容与底栏周边共用一张连续背景，滚动时不跟着走。 */
-.favorites-page::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(72% 52% at 0% 0%, #f4c9e4 0%, rgb(244 201 228 / 0%) 68%),
-    radial-gradient(66% 46% at 100% 0%, #d8dfff 0%, rgb(216 223 255 / 0%) 66%),
-    radial-gradient(96% 56% at 45% 40%, #e3efff 0%, rgb(227 239 255 / 0%) 78%),
-    radial-gradient(96% 62% at 100% 100%, #cdeee0 0%, rgb(205 238 224 / 0%) 70%),
-    linear-gradient(180deg, #fafbff 0%, #eaf2fc 100%);
-}
-
-.favorites-page > * {
-  position: relative;
-  z-index: 1;
-}
-
-/* 分类抽屉展开时要盖住后面的列表：列表同为 z-index 1 且在其后渲染，这里必须提高特异性。 */
+/* 分类抽屉展开时要盖住后面的列表：组件根已 position: relative，这里只提层叠。 */
 .favorites-page > .favorite-filters--drawer {
   z-index: 2;
-}
-
-/* 深色沿用主题画布色，不叠加渐变。 */
-html[data-ec-theme='dark'] .favorites-page::before {
-  display: none;
 }
 
 /* 搜索入口：与消息页、联系人页同一胶囊规格（44px、左侧图标、品牌聚焦描边），表面改为半透明以透出渐变。 */
@@ -44,28 +19,25 @@ html[data-ec-theme='dark'] .favorites-page::before {
 .favorites-page__search :deep(.n-input) {
   height: var(--ec-touch-target);
   padding-inline: var(--ec-space-3);
-  border: 1px solid rgb(255 255 255 / 78%);
-  background: rgb(255 255 255 / 66%);
+  border: 1px solid transparent;
+  background: var(--ec-search-surface);
   box-shadow: 0 6px 18px rgb(31 51 92 / 6%);
   backdrop-filter: blur(14px) saturate(120%);
 }
 
+/* 去掉 Naive UI 自带的边框层，避免与上面的聚焦描边叠成双层轮廓。 */
+.favorites-page__search :deep(.n-input__border),
+.favorites-page__search :deep(.n-input__state-border) {
+  border-color: transparent;
+}
+
 .favorites-page__search:focus-within :deep(.n-input) {
   border-color: var(--ec-brand-500);
-  background: rgb(255 255 255 / 82%);
+  background: var(--ec-search-surface-focus);
 }
 
 .favorites-page__search :deep(.n-input__input-el) {
   font-size: var(--ec-font-size-body);
-}
-
-html[data-ec-theme='dark'] .favorites-page__search :deep(.n-input) {
-  border-color: var(--ec-border-soft);
-  background: rgb(22 34 58 / 68%);
-}
-
-html[data-ec-theme='dark'] .favorites-page__search:focus-within :deep(.n-input) {
-  background: rgb(22 34 58 / 84%);
 }
 
 /* 多选工具条：取消 / 已选数量 / 批量转发 / 批量删除。 */
@@ -278,7 +250,7 @@ html[data-ec-theme='dark'] .favorite-item__unavailable-icon {
   flex: 1;
   margin: 0;
   min-width: 0;
-  color: var(--ec-text-tertiary);
+  color: var(--ec-text-secondary);
   font-size: var(--ec-font-size-small);
 }
 
@@ -325,39 +297,16 @@ html[data-ec-theme='dark'] .favorite-item__unavailable-icon {
   outline-offset: var(--ec-focus-offset);
 }
 
-/* 收藏分类：收起行四个玻璃胶囊 + 44px 抽屉箭头；分类整理成浮窗面板。 */
+/* 收藏分类：与消息页筛选胶囊同规格的 32px 白底胶囊 + 32px 抽屉箭头；抽屉面板交互不变。 */
 .favorites-page :deep(.favorite-filters) {
-  padding: 0 var(--ec-space-4) var(--ec-space-1);
+  padding: var(--ec-space-1) var(--ec-space-4) var(--ec-space-3);
 }
 
-.favorites-page :deep(.favorite-filters__row) {
-  gap: var(--ec-space-2);
-  justify-content: space-between;
-}
-
+/* 只覆盖与消息页不同的项；底色、描边与选中态沿用组件默认。 */
 .favorites-page :deep(.favorite-filters__chip) {
-  height: var(--ec-touch-target);
-  padding: 0 var(--ec-space-3);
-  border-color: var(--ec-glass-border);
-  background: var(--ec-glass-surface);
-  color: var(--ec-text-secondary);
-  font-size: var(--ec-font-size-body);
+  padding: 0 var(--ec-space-4);
+  font-size: var(--ec-font-size-secondary);
   font-weight: var(--ec-font-weight-medium);
-}
-
-.favorites-page :deep(.favorite-filters__chip--active) {
-  border-color: var(--ec-brand-600);
-  background: var(--ec-brand-600);
-  color: var(--ec-text-inverse);
-  font-weight: var(--ec-font-weight-semibold);
-}
-
-.favorites-page :deep(.favorite-filters__toggle) {
-  width: var(--ec-touch-target);
-  height: var(--ec-touch-target);
-  border-color: var(--ec-glass-border);
-  background: var(--ec-glass-surface);
-  box-shadow: var(--ec-glass-shadow);
 }
 
 .favorites-page :deep(.favorite-filters__panel) {

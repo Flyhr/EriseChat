@@ -44,6 +44,15 @@ html[data-ec-theme='azure'] {
   --ec-shadow-badge: 0 6px 16px rgba(37, 99, 235, 0.28);
   --ec-warning-soft: #fff1d6;
   --ec-chip-surface: rgba(255, 255, 255, 0.72);
+  /* Android 三页共享渐变背板与半透明搜索表面，与 variables.css 回退基线同值。 */
+  --ec-ambient-gradient:
+    radial-gradient(92% 70% at 0% 0%, #e2f3fe 0%, rgb(226 243 254 / 0%) 62%),
+    radial-gradient(80% 60% at 100% 0%, #eae8ff 0%, rgb(234 232 255 / 0%) 60%),
+    radial-gradient(90% 60% at 0% 100%, #f1eef9 0%, rgb(241 238 249 / 0%) 62%),
+    radial-gradient(90% 58% at 100% 100%, #d2f3f0 0%, rgb(210 243 240 / 0%) 60%),
+    linear-gradient(180deg, #eef3fe 0%, #eff2fc 50%, #e7f2f7 100%);
+  --ec-search-surface: rgb(255 255 255 / 66%);
+  --ec-search-surface-focus: rgb(255 255 255 / 82%);
   --ec-warning-border: #fed7aa;
   --ec-warning-surface: #fff7ed;
   --ec-warning-strong: #ffedd5;

@@ -77,6 +77,16 @@
   --ec-shadow-badge: 0 6px 16px rgba(37, 99, 235, 0.28); /* 新消息浮标投影：brand-600 28% */
   --ec-warning-soft: #fff1d6; /* 搜索命中高亮底：warning 的浅色派生 */
   --ec-chip-surface: rgba(255, 255, 255, 0.72); /* 顶栏成员计数等半透明胶囊底 */
+  /* Android 三个一级列表页共享的浅色渐变背板（2026-12-09，四角取 docs/ui/pictures 参考图采样）。 */
+  --ec-ambient-gradient:
+    radial-gradient(92% 70% at 0% 0%, #e2f3fe 0%, rgb(226 243 254 / 0%) 62%),
+    radial-gradient(80% 60% at 100% 0%, #eae8ff 0%, rgb(234 232 255 / 0%) 60%),
+    radial-gradient(90% 60% at 0% 100%, #f1eef9 0%, rgb(241 238 249 / 0%) 62%),
+    radial-gradient(90% 58% at 100% 100%, #d2f3f0 0%, rgb(210 243 240 / 0%) 60%),
+    linear-gradient(180deg, #eef3fe 0%, #eff2fc 50%, #e7f2f7 100%);
+  /* Android 搜索表面：半透明玻璃底，聚焦时提高不透明度并保留品牌描边。 */
+  --ec-search-surface: rgb(255 255 255 / 66%);
+  --ec-search-surface-focus: rgb(255 255 255 / 82%);
   /* U-04 审计：断线横幅与蓝色气泡上的叠加色，原散落在组件里。 */
   --ec-warning-border: #fed7aa;
   --ec-warning-surface: #fff7ed;
