@@ -1,5 +1,5 @@
 <script lang="ts">
-import { defineComponent, onBeforeUnmount, watch } from 'vue'
+import { computed, defineComponent, onBeforeUnmount, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppDialog from '../../components/AppDialog.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -14,7 +14,7 @@ import { formatLastSeen, formatSessionTime, shortDeviceLabel } from '../../core/
 import { APP_VERSION } from '../../core/version'
 import { useSettingsPage } from '../../ui/useSettingsPage'
 
-// Android 独立设置页：模板与 Web 设置页保持一致，逻辑共用 useSettingsPage。
+// Android 独立设置页：与 Web 设置页共用 useSettingsPage。
 export default defineComponent({
   components: {
     RouterLink,
@@ -26,10 +26,21 @@ export default defineComponent({
     SettingsSwitch,
   },
   setup() {
-    const settings = useSettingsPage()
+    const page = useSettingsPage()
+    // 首页展示实际连接状态，具体停止原因和重试入口由通知详情提供。
+    const notificationSummary = computed(() => {
+      if (!page.androidBackgroundAvailable) {
+        return page.settings.desktopNotificationsEnabled ? '已开启' : '已关闭'
+      }
+      const status = page.backgroundStatus.value
+      if (page.backgroundStatusUnknown.value) return '状态未知'
+      if (!status) return '查询中'
+      if (status.running) return status.connected ? '接收中' : '连接中'
+      return status.stopReason || page.backgroundStopped.value ? '已停止' : '已关闭'
+    })
     // 分节详情按二级页处理：进入后隐藏底栏，返回列表或离开页面时复位。
     watch(
-      settings.activeSectionId,
+      page.activeSectionId,
       (id) => {
         bottomNavHidden.value = id !== null
       },
@@ -38,7 +49,16 @@ export default defineComponent({
     onBeforeUnmount(() => {
       bottomNavHidden.value = false
     })
-    return { ...settings, APP_VERSION, isDesktopShell, isNativeShell, formatLastSeen, formatSessionTime, shortDeviceLabel }
+    return {
+      ...page,
+      notificationSummary,
+      APP_VERSION,
+      isDesktopShell,
+      isNativeShell,
+      formatLastSeen,
+      formatSessionTime,
+      shortDeviceLabel,
+    }
   },
 })
 </script>
@@ -89,6 +109,7 @@ export default defineComponent({
           />
           <span class="settings-index__account-text">
             <span class="settings-index__account-name">{{ auth.user?.displayName ?? '未登录' }}</span>
+            <span v-if="auth.user?.email" class="settings-index__account-email">{{ auth.user.email }}</span>
           </span>
           <AppIcon class="settings-index__chevron" name="caretRight" :size="18" />
         </button>
@@ -107,6 +128,16 @@ export default defineComponent({
             </span>
             <span class="settings-index__item-text">
               <span class="settings-index__label">{{ section.label }}</span>
+            </span>
+            <span v-if="section.id === 'notifications'" class="settings-index__value">
+              {{ notificationSummary }}
+            </span>
+            <span v-else-if="section.id === 'appearance'" class="settings-index__value">
+              {{ settings.theme === 'dark' ? '深色' : '浅色' }}
+            </span>
+            <span v-else-if="section.id === 'connection'" class="settings-index__value">
+              v{{ APP_VERSION }}
+              <span v-if="updateAvailable" class="settings-index__update" role="img" aria-label="有新版本" />
             </span>
             <AppIcon class="settings-index__chevron" name="caretRight" :size="18" />
           </button>
@@ -160,7 +191,7 @@ export default defineComponent({
                   class="settings-input"
                   type="text"
                   maxlength="32"
-                  placeholder="1~32 个字符"
+                  placeholder="输入昵称"
                   aria-label="昵称"
                   @input="onDisplayNameInput"
                 />
@@ -373,12 +404,11 @@ export default defineComponent({
               </button>
             </div>
           </SettingsGroup>
-          <!-- UI-D P3：参考图 05 的其余外观信息卡。只读展示当前值，不提供无后端支持的假入口。 -->
           <section class="settings-appearance" aria-label="外观信息">
             <div class="settings-appearance__card">
               <div class="settings-appearance__info">
                 <h3 class="settings-appearance__name">聊天背景</h3>
-                <p class="settings-appearance__desc">柔和蓝白渐变（默认）</p>
+                <p class="settings-appearance__desc">跟随主题</p>
               </div>
               <span class="settings-appearance__swatch" aria-hidden="true" />
             </div>
@@ -446,7 +476,7 @@ export default defineComponent({
                   v-model="serverUrlInput"
                   class="settings-input"
                   type="url"
-                  placeholder="https://chat.example.com 或 http://127.0.0.1:6580"
+                  placeholder="输入服务器地址"
                   aria-label="服务器地址"
                 />
                 <button

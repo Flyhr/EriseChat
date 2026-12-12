@@ -1,8 +1,27 @@
 <script setup lang="ts">
+import { watch } from 'vue'
 import { RouterView } from 'vue-router'
+import { useSettingsStore } from '../stores/settings'
 import AndroidNavigation from './AndroidNavigation.vue'
 
 defineProps<{ showBottomNav: boolean }>()
+
+// Capacitor 内置 SystemBars 的 DARK 表示深色背景、浅色图标；浏览器预览没有原生桥。
+const settings = useSettingsStore()
+const bars = (window as Window & {
+  Capacitor?: { Plugins?: { SystemBars?: { setStyle(options: { style: 'DARK' | 'LIGHT' }): Promise<void> } } }
+}).Capacitor?.Plugins?.SystemBars
+if (bars) {
+  watch(
+    () => settings.theme,
+    (theme) => {
+      void bars.setStyle({ style: theme === 'dark' ? 'DARK' : 'LIGHT' }).catch(() => {
+        // 旧壳不支持时保留系统默认图标。
+      })
+    },
+    { immediate: true },
+  )
+}
 </script>
 
 <template>

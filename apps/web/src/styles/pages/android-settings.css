@@ -41,8 +41,24 @@
   }
 
   .settings-page--android .settings-index__label {
-    font-size: 17px;
+    font-size: var(--ec-font-size-mobile-header);
     font-weight: var(--ec-font-weight-semibold);
+  }
+
+  .settings-page--android .settings-index__value {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ec-space-2);
+    color: var(--ec-text-secondary);
+    font-size: var(--ec-font-size-mobile-list-sub);
+    white-space: nowrap;
+  }
+
+  .settings-page--android .settings-index__update {
+    width: var(--ec-space-2);
+    height: var(--ec-space-2);
+    border-radius: var(--ec-radius-full);
+    background: var(--ec-danger);
   }
 
   /* 分节详情：顶部返回栏同样叠在渐变背板上，尺寸与其余二级页一致。 */
@@ -56,5 +72,23 @@
 
   .settings-page--android .settings-content__back {
     border: none;
+  }
+
+  /* 进入详情已隐藏底栏，只留手势安全区与卡片外边距。 */
+  .settings-page--android .settings-content__body {
+    padding-bottom: calc(var(--ec-space-4) + var(--ec-safe-bottom));
+  }
+
+  .settings-page--android .settings-content :deep(.ec-set-group__card),
+  .settings-page--android .settings-appearance__card {
+    border: none;
+    border-radius: var(--ec-radius-panel);
+    box-shadow: none;
+  }
+
+  .settings-page--android .settings-appearance__option {
+    min-width: var(--ec-touch-target);
+    min-height: var(--ec-touch-target);
+    font-size: var(--ec-font-size-mobile-list-sub);
   }
 }
