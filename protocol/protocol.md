@@ -107,6 +107,7 @@
 - 状态同步：`call.state` 携带 `direction`（`outgoing` / `incoming`），主叫重连时据此恢复「正在呼叫」界面，而不是误显示来电界面。
 - 时间线（2026-11-17 裁决：改为用户消息）：通话结束后，服务端以**主叫身份**写一条普通文本消息（`msgType=text`、`senderId=caller_id`），不使用 `msgType=system`，以便在聊天里看出是谁发起的通话。内容为类型与结果：接通时「语音通话 · 03:24」（不足 1 小时 `mm:ss`、满 1 小时 `h:mm:ss`，连接中断追加「· 连接中断」）；未接通时「语音通话 · 已拒绝 / 未接听 / 未接通 / 已取消」。
 - 记录范围：任何结束结果都写一条，含主叫自己取消（「语音通话 · 已取消」）；完全不可达（未建立通话）不写。
+- 服务端生成的通话记录沿用 `call-` 加 32 位十六进制数的 `clientMsgId`，实时推送和历史消息均保留该编号。普通发送与转发仍使用客户端 UUID，不使用该保留格式。Android 可在原始单聊记录上提供回拨，需用户确认并重新校验通话资格。
 - 幂等与同步：服务端在同一事务内结束通话、分配消息 `seq` 并写入记录；重复结束按 `callId` 返回已有结果，提交后走现有 `message.new` 推送与补拉。记录是普通文本消息，未读与已读沿用普通消息规则。
 - 检索范围：记录为 `text`，会被现有消息搜索命中，无需额外索引。
 - 兼容：Web 与旧客户端把它渲染成主叫发来的一条普通文本消息，无需改动。
@@ -419,6 +420,7 @@ batch 对象：
 | `createdAt` | integer | 是 | 创建时间（UTC 毫秒） |
 | `lastSeq` | integer | 是 | 会话最新序号 |
 | `lastReadSeq` | integer | 是 | 当前用户在该会话的已读游标 |
+| `peerReadSeq` | integer | 否 | 仅单聊返回对方的已读游标，0 表示尚未阅读；群聊省略。首次加载和重连时与已收到的对方 `read.updated` 按最大值合并；字段缺失且无实时回执时状态未知 |
 | `unread` | integer | 否 | 当前用户的未读数：只统计**他人发送**且 `seq > lastReadSeq` 的消息（自己发送的消息不计入）；服务端实时计算，客户端可直接展示；旧客户端忽略 |
 | `markedUnread` | bool | 否 | 当前用户是否手动「标为未读」（成员级设置，默认 `false`）：只影响未读筛选与提示，**不改** `lastReadSeq`、不撤销对端已读回执、不增加 `unread`；旧客户端忽略 |
 | `pinnedMessage` | object / null | 否 | 群置顶消息快照（Message）；仅 `group` 可能有值，单聊恒为 `null`；服务端只在消息存在且未撤回时下发，`null` 表示无置顶（F-36）；旧客户端忽略 |
@@ -440,7 +442,7 @@ batch 对象：
 | `joinedAt` | integer | 是 | 加入时间（UTC 毫秒） |
 | `avatarFileId` | string | 否 | 头像文件 ID |
 
-> 未读数由服务端在会话对象 `unread` 字段实时计算并下发：只统计他人发送、`seq > lastReadSeq` 的消息，自己发送的消息不计入（例如向未打开的会话转发消息后，自己不会收到未读徽标）。客户端不应再用 `lastSeq − lastReadSeq` 估算（会把本人消息误计为未读）；该字段可由旧客户端忽略（旧客户端仍会按旧公式展示）。
+> 未读数由服务端在会话对象 `unread` 字段实时计算并下发，只统计他人发送、`seq > lastReadSeq` 的消息。客户端已读游标覆盖整个快照时可即时清零；部分已读仍展示服务端计数，不按序号差推算或扣减。旧服务端缺失计数时不展示数字。服务端接受部分已读推进后，向该账号所有连接补发该会话的 `conv.updated` 快照。
 
 > `pinned` / `muted` / `markedUnread` 是**当前登录用户自己的成员级设置**（`conversation_members` 行上的列）：服务端在 `conv.list`、`conv.updated`、`GET /api/conversations` 中按各自收件人填充，不广播给其他成员的其它设备；改动入口为 `PATCH /api/conversations/{conversationId}/member-settings`（body `{pinned?, muted?, markedUnread?}`，至少一项）。其中 `markedUnread` 变更时，服务端向**该用户本人的全部在线连接**推送一次按本人视角构建的 `conv.updated`（同账号多端同步），不向会话其他成员推送；`read.update` 不清除 `markedUnread`，只有当客户端显式 PATCH `markedUnread=false`（打开会话或「标为已读」）时清除。会话排序规则属客户端展示层：`conv.list` 仍按最近消息时间倒序，客户端可将置顶会话排在前面（置顶组内保持时间倒序）。
 
