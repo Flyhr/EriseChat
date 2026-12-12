@@ -30,6 +30,8 @@ export interface BackgroundNotifyStatus {
   connected: boolean
   /** 终止原因（kicked/auth_failed/auth_closed/protocol_mismatch/foreground_service_timeout 等）。 */
   stopReason?: string | null
+  blockedReason?: string
+  conversationSyncFailed?: boolean
 }
 
 /** 与原生通知缓存对齐的最小会话快照：本人修改免打扰后由 Web 同步，避免等下一次 conv.updated。 */
@@ -47,10 +49,14 @@ export interface PendingBackgroundClick {
   serverUrl?: string
 }
 
+export type NotificationPreview = 'full' | 'sender' | 'hidden'
+
 interface BackgroundNotifyPlugin {
+  getPreviewMode(): Promise<{ mode: NotificationPreview }>
+  setPreviewMode(options: { mode: NotificationPreview }): Promise<void>
   start(options: BackgroundNotifyConfig): Promise<BackgroundNotifyStartResult>
   stop(): Promise<void>
-  isRunning(): Promise<{ running: boolean; connected?: boolean; stopReason?: string | null }>
+  isRunning(): Promise<BackgroundNotifyStatus>
   checkAvailability(): Promise<{ available: boolean; reason?: string }>
   updateConversations(options: { conversations: BackgroundConversationState[] }): Promise<void>
   setState(options: { foreground?: boolean; conversationId?: string | null }): Promise<void>
@@ -67,6 +73,7 @@ interface BackgroundNotifyPlugin {
       serverUrl?: string
       running?: boolean
       connected?: boolean
+      conversationSyncFailed?: boolean
       stopReason?: string
     }) => void,
   ) => Promise<{ remove(): Promise<void> }> | void
@@ -101,6 +108,19 @@ export function isAndroidBackgroundAvailable(): boolean {
   return getBackgroundNotifyPlugin() !== null
 }
 
+/** 原生服务是通知预览偏好的唯一来源，修改预览不启动服务或申请权限。 */
+export async function readNotificationPreview(): Promise<NotificationPreview> {
+  const plugin = getBackgroundNotifyPlugin()
+  if (!plugin) throw new Error('通知预览不可用')
+  return (await plugin.getPreviewMode()).mode
+}
+
+export async function saveNotificationPreview(mode: NotificationPreview): Promise<void> {
+  const plugin = getBackgroundNotifyPlugin()
+  if (!plugin) throw new Error('通知预览不可用')
+  await plugin.setPreviewMode({ mode })
+}
+
 /** 启动后台消息提醒服务；返回是否已启动及通知权限状态。 */
 export async function startBackgroundNotifications(
   config: BackgroundNotifyConfig,
@@ -128,7 +148,9 @@ export async function getBackgroundNotifyStatus(): Promise<BackgroundNotifyStatu
     return {
       running: Boolean(result?.running),
       connected: Boolean(result?.connected),
+      conversationSyncFailed: result?.conversationSyncFailed,
       stopReason: result?.stopReason ?? null,
+      blockedReason: result?.blockedReason,
     }
   } catch {
     return null
@@ -213,6 +235,7 @@ export function subscribeBackgroundStateChange(
       listener({
         running: Boolean(data?.running),
         connected: Boolean(data?.connected),
+        conversationSyncFailed: data?.conversationSyncFailed,
         stopReason: data?.stopReason ?? null,
       })
     })

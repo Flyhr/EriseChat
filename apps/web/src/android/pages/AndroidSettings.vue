@@ -1,5 +1,5 @@
 <script lang="ts">
-import { computed, defineComponent, onBeforeUnmount, watch } from 'vue'
+import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppDialog from '../../components/AppDialog.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -8,6 +8,10 @@ import SettingsGroup from '../../components/settings/SettingsGroup.vue'
 import SettingsRow from '../../components/settings/SettingsRow.vue'
 import SettingsSwitch from '../../components/settings/SettingsSwitch.vue'
 import { bottomNavHidden } from '../../core/bottomNav'
+import {
+  readNotificationPreview, saveNotificationPreview, type NotificationPreview,
+} from '../../core/backgroundNotifications'
+import { showToast } from '../../core/toast'
 import { isDesktopShell } from '../../core/desktop'
 import { isNativeShell } from '../../core/externalLink'
 import { formatLastSeen, formatSessionTime, shortDeviceLabel } from '../../core/sessionFormat'
@@ -27,6 +31,36 @@ export default defineComponent({
   },
   setup() {
     const page = useSettingsPage()
+    const previewOptions = [
+      { mode: 'full', label: '显示发送人和内容' },
+      { mode: 'sender', label: '仅显示发送人' },
+      { mode: 'hidden', label: '隐藏发送人和内容' },
+    ] as const
+    const previewMode = ref<NotificationPreview | null>(null)
+    const previewBusy = ref(false)
+    async function loadPreview(): Promise<void> {
+      if (previewBusy.value) return
+      previewBusy.value = true
+      try {
+        previewMode.value = await readNotificationPreview()
+      } catch {
+        previewMode.value = null
+      } finally {
+        previewBusy.value = false
+      }
+    }
+    async function choosePreview(mode: NotificationPreview): Promise<void> {
+      if (previewBusy.value || previewMode.value === mode) return
+      previewBusy.value = true
+      try {
+        await saveNotificationPreview(mode)
+        previewMode.value = mode
+      } catch {
+        showToast('通知预览保存失败，请重试', 'error')
+      } finally {
+        previewBusy.value = false
+      }
+    }
     // 首页展示实际连接状态，具体停止原因和重试入口由通知详情提供。
     const notificationSummary = computed(() => {
       if (!page.androidBackgroundAvailable) {
@@ -35,6 +69,8 @@ export default defineComponent({
       const status = page.backgroundStatus.value
       if (page.backgroundStatusUnknown.value) return '状态未知'
       if (!status) return '查询中'
+      if (status.blockedReason) return '系统已关闭'
+      if (status.conversationSyncFailed) return '同步失败'
       if (status.running) return status.connected ? '接收中' : '连接中'
       return status.stopReason || page.backgroundStopped.value ? '已停止' : '已关闭'
     })
@@ -43,6 +79,7 @@ export default defineComponent({
       page.activeSectionId,
       (id) => {
         bottomNavHidden.value = id !== null
+        if (id === 'notifications' && page.androidBackgroundAvailable) void loadPreview()
       },
       { immediate: true },
     )
@@ -51,6 +88,7 @@ export default defineComponent({
     })
     return {
       ...page,
+      previewOptions, previewMode, previewBusy, loadPreview, choosePreview,
       notificationSummary,
       APP_VERSION,
       isDesktopShell,
@@ -369,6 +407,28 @@ export default defineComponent({
                 @update:model-value="toggleSound"
               />
             </SettingsRow>
+          </SettingsGroup>
+          <SettingsGroup
+            v-if="androidBackgroundAvailable"
+            title="本机通知预览"
+            class="settings-group--keep-title"
+          >
+            <SettingsRow v-if="!previewMode" :label="previewBusy ? '正在读取…' : '通知预览读取失败'">
+              <button v-if="!previewBusy" type="button" class="settings-text-btn" @click="loadPreview">重试</button>
+            </SettingsRow>
+            <template v-else>
+              <SettingsRow
+                v-for="option in previewOptions"
+                :key="option.mode"
+                clickable
+                :label="option.label"
+                :aria-pressed="previewMode === option.mode"
+                :disabled="previewBusy"
+                @activate="choosePreview(option.mode)"
+              >
+                <AppIcon v-if="previewMode === option.mode" name="check" :size="20" aria-hidden="true" />
+              </SettingsRow>
+            </template>
           </SettingsGroup>
         </div>
 

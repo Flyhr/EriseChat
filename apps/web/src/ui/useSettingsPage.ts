@@ -180,6 +180,9 @@ const backgroundStatusText = computed(() => {
   if (!androidBackgroundAvailable) return ''
   if (backgroundStatusUnknown.value) return '状态未知，请重试'
   const status = backgroundStatus.value
+  if (status?.blockedReason === 'channel_disabled') return '系统新消息通知渠道已关闭'
+  if (status?.blockedReason === 'notifications_disabled') return '系统通知权限未开启'
+  if (status?.conversationSyncFailed) return '会话同步失败，请重新开启提醒'
   if (status?.running) return status.connected ? '正在接收新消息' : '正在连接'
   switch (status?.stopReason) {
     case 'foreground_service_timeout': return '后台时限已到，请重新开启'
@@ -776,15 +779,21 @@ function retryBackgroundStatus(): void {
   void loadBackgroundStatus()
 }
 
+function refreshVisibleNotificationStatus(): void {
+  if (document.visibilityState === 'visible') void loadBackgroundStatus()
+}
+
 onMounted(() => {
   if (androidBackgroundAvailable) {
     void loadBackgroundStatus()
     backgroundStatusUnsubscribe = subscribeBackgroundStateChange(applyBackgroundStatus)
+    document.addEventListener('visibilitychange', refreshVisibleNotificationStatus)
   }
 })
 
 onBeforeUnmount(() => {
   backgroundStatusUnsubscribe?.()
+  document.removeEventListener('visibilitychange', refreshVisibleNotificationStatus)
   backgroundStatusUnsubscribe = null
 })
 

@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.service.notification.StatusBarNotification;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -94,6 +95,7 @@ public class ChatSocketService extends Service {
     private static volatile boolean lifecycleInstalled;
     private static volatile boolean running;
     private static volatile boolean connected;
+    private static volatile boolean conversationSyncFailed;
     private static volatile boolean appForeground = true;
     private static volatile String foregroundConversationId;
     private static volatile String pendingConversationId;
@@ -112,6 +114,7 @@ public class ChatSocketService extends Service {
     private static final String STATE_PREFS = "erisechat_background_state";
     private static final String PREF_TERMINAL_SESSION = "terminal_session";
     private static final String PREF_TERMINAL_REASON = "terminal_reason";
+    private static final String PREF_PREVIEW = "message_preview";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final OkHttpClient httpClient = new OkHttpClient.Builder()
@@ -143,7 +146,6 @@ public class ChatSocketService extends Service {
     /** 每个会话已展示通知对应的消息（用于去重、编辑与撤回匹配）。 */
     private final Map<String, String> notifiedMessageIds = new HashMap<>();
     private final Map<String, Long> notifiedMessageSeqs = new HashMap<>();
-    private final Map<String, String> notifiedTitles = new HashMap<>();
     /** 会话状态就绪前到达的最新消息候选（每会话仅保留最新一条）。 */
     private final Map<String, JSONObject> pendingCandidates = new HashMap<>();
     /** 每个会话已应用状态的版本：事件更新递增，用于 GET 响应按会话合并。 */
@@ -151,6 +153,10 @@ public class ChatSocketService extends Service {
     private long conversationVersionCounter;
     private static volatile ChatSocketService currentInstance;
     private final Runnable reconnectRunnable = this::connect;
+    private final Runnable retryConversations = () -> {
+        if (authenticated && !stopped) fetchConversations(false);
+    };
+    private okhttp3.Call conversationRequest;
 
     private final Runnable heartbeatRunnable = new Runnable() {
         @Override
@@ -221,9 +227,30 @@ public class ChatSocketService extends Service {
             NotificationManager.IMPORTANCE_HIGH
         );
         messages.setDescription("收到新消息时提醒");
-        // 锁屏时显示完整内容（不因锁屏隐藏摘要）；锁屏是否弹出仍取决于系统锁屏通知/横幅设置。
-        messages.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        messages.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         manager.createNotificationChannel(messages);
+    }
+
+    /** 本机偏好独立于登录和服务启停。展示前在原生侧直接读取，避免等待页面同步。 */
+    static String getPreviewMode(Context context) {
+        return context.getSharedPreferences(STATE_PREFS, MODE_PRIVATE).getString(PREF_PREVIEW, "full");
+    }
+
+    /** 与通知投递在同一个主线程上执行。收紧预览时仅清除旧的消息卡片，保留服务通知。 */
+    static void setPreviewMode(Context context, String mode) {
+        String previous = getPreviewMode(context);
+        if (mode.equals(previous)) return;
+        context.getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit().putString(PREF_PREVIEW, mode).apply();
+        if ("hidden".equals(mode) || "full".equals(previous)) {
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            for (StatusBarNotification item : manager.getActiveNotifications()) {
+                String tag = item.getTag();
+                if (tag != null && tag.startsWith(MESSAGE_TAG_PREFIX)) {
+                    manager.cancel(tag, item.getId());
+                }
+            }
+            if (currentInstance != null) currentInstance.notifiedMessageIds.clear();
+        }
     }
 
     /** 停止后台提醒服务（关闭常驻通知并断开连接）。显式停止允许下次重新启动。 */
@@ -287,6 +314,10 @@ public class ChatSocketService extends Service {
     /** WebSocket 是否已完成认证（hello 校验通过）。 */
     public static boolean isConnected() {
         return connected;
+    }
+
+    static boolean hasConversationSyncFailed() {
+        return connected && conversationSyncFailed;
     }
 
     /** 最近一次致命终止原因；任务 B 的状态回传可复用，空表示未发生终止。 */
@@ -763,15 +794,18 @@ public class ChatSocketService extends Service {
                     return;
                 }
                 authenticated = true;
+                conversationSyncFailed = false;
                 connected = true;
                 reconnectAttempt = 0;
                 lastStopReason = null;
                 // 重连后按新连接重新拉取会话状态：清掉旧连接暂存的候选，不补发（避免用过期的状态提醒）。
                 pendingCandidates.clear();
+                // 断线期间可能在其他设备修改了免打扰。重新确认后再投递，避免沿用旧值。
+                mutedConversations.clear();
                 publishState();
                 updateForegroundNotification("正在接收新消息");
                 startHeartbeat();
-                fetchConversations();
+                fetchConversations(true);
                 break;
             }
             case "ping":
@@ -832,7 +866,7 @@ public class ChatSocketService extends Service {
         String senderId = message.optString("senderId", "");
         String messageId = message.optString("messageId", "");
         long seq = message.optLong("seq", 0L);
-        if (conversationId.isEmpty() || messageId.isEmpty() || senderId.equals(userId)) {
+        if (conversationId.isEmpty() || messageId.isEmpty() || senderId.equals(userId) || appForeground) {
             return;
         }
         if (messageId.equals(notifiedMessageIds.get(conversationId))
@@ -842,13 +876,13 @@ public class ChatSocketService extends Service {
         if (!hasConversationState(conversationId)) {
             // 该会话标题/免打扰未知时不能按「允许提醒」处理：每会话只保留最新候选（后续消息覆盖上一条），
             // 状态到达后复核；若始终没有状态（会话列表拉取失败且未重连），该会话期间不会弹通知。
-            pendingCandidates.put(conversationId, message);
+            JSONObject previous = pendingCandidates.get(conversationId);
+            if (previous == null || seq > previous.optLong("seq", 0L)) {
+                pendingCandidates.put(conversationId, message);
+            }
             return;
         }
         if (Boolean.TRUE.equals(mutedConversations.get(conversationId))) {
-            return;
-        }
-        if (appForeground) {
             return;
         }
         showMessageNotification(conversationId, message);
@@ -903,16 +937,13 @@ public class ChatSocketService extends Service {
         if (!messageId.equals(notifiedMessageIds.get(conversationId))) {
             return;
         }
-        String title = notifiedTitles.get(conversationId);
-        if (title == null) {
+        // 非完整预览没有正文需要更新。已划掉的通知也不应在编辑后重新出现。
+        if (!"full".equals(getPreviewMode(this)) || !hasActiveNotification(conversationId)) {
             return;
         }
         String senderId = message.optString("operatorId", "");
         String preview = truncate(message.optString("content", "").replace('\n', ' ').trim());
-        String content = conversationTitles.containsKey(conversationId)
-            ? memberNames.getOrDefault(senderId, "成员") + "：" + preview
-            : preview;
-        updateMessageNotification(conversationId, title, content);
+        postMessageNotification(conversationId, senderId, preview, true);
     }
 
     /** 当前通知对应消息被撤回：取消该通知，避免继续展示已撤回正文。 */
@@ -937,48 +968,43 @@ public class ChatSocketService extends Service {
         cancelMessageNotification(conversationId);
     }
 
-    private void showMessageNotification(String conversationId, JSONObject message) {
-        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
-            return;
+    private boolean hasActiveNotification(String conversationId) {
+        String tag = messageTag(conversationId);
+        for (StatusBarNotification item : getSystemService(NotificationManager.class).getActiveNotifications()) {
+            if (tag.equals(item.getTag())) return true;
         }
-        String senderId = message.optString("senderId", "");
-        String title = conversationTitles.get(conversationId);
-        if (title == null || title.isEmpty()) {
-            title = memberNames.getOrDefault(senderId, "新消息");
-        }
-        String content = conversationTitles.containsKey(conversationId)
-            ? memberNames.getOrDefault(senderId, "成员") + "：" + previewOf(message)
-            : previewOf(message);
-        String messageId = message.optString("messageId", "");
-        long seq = message.optLong("seq", 0L);
-        boolean update = notifiedMessageIds.containsKey(conversationId);
-        Notification notification = new NotificationCompat.Builder(this, CHANNEL_MESSAGES)
-            .setSmallIcon(R.drawable.ic_stat_message)
-            .setContentTitle(title)
-            .setContentText(content)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(content))
-            .setContentIntent(buildOpenAppIntent(conversationId))
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(update)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setWhen(System.currentTimeMillis())
-            .build();
-        NotificationManagerCompat.from(this).notify(
-            messageTag(conversationId),
-            messageNotificationId(conversationId),
-            notification
-        );
-        notifiedMessageIds.put(conversationId, messageId);
-        notifiedMessageSeqs.put(conversationId, seq);
-        notifiedTitles.put(conversationId, title);
+        return false;
     }
 
-    private void updateMessageNotification(String conversationId, String title, String content) {
-        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
-            return;
+    private void showMessageNotification(String conversationId, JSONObject message) {
+        String senderId = message.optString("senderId", "");
+        boolean update = notifiedMessageIds.containsKey(conversationId) && hasActiveNotification(conversationId);
+        if (postMessageNotification(conversationId, senderId, previewOf(message), update)) {
+            notifiedMessageIds.put(conversationId, message.optString("messageId", ""));
+            notifiedMessageSeqs.put(conversationId, message.optLong("seq", 0L));
         }
+    }
+
+    private boolean postMessageNotification(String conversationId, String senderId, String preview, boolean silent) {
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            return false;
+        }
+        String mode = getPreviewMode(this);
+        String title = "EriseChat";
+        String content = "收到一条新消息";
+        String sender = memberNames.getOrDefault(senderId, "新消息");
+        if ("full".equals(mode)) {
+            title = conversationTitles.getOrDefault(conversationId, sender);
+            content = conversationTitles.containsKey(conversationId) ? sender + "：" + preview : preview;
+        } else if ("sender".equals(mode)) {
+            title = sender;
+        }
+        // 系统要求隐藏敏感内容时，公开版本始终不含姓名、群名、文件名或正文。
+        Notification redacted = new NotificationCompat.Builder(this, CHANNEL_MESSAGES)
+            .setSmallIcon(R.drawable.ic_stat_message)
+            .setContentTitle("EriseChat")
+            .setContentText("收到一条新消息")
+            .build();
         Notification notification = new NotificationCompat.Builder(this, CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_message)
             .setContentTitle(title)
@@ -986,10 +1012,11 @@ public class ChatSocketService extends Service {
             .setStyle(new NotificationCompat.BigTextStyle().bigText(content))
             .setContentIntent(buildOpenAppIntent(conversationId))
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(silent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(redacted)
             .setWhen(System.currentTimeMillis())
             .build();
         NotificationManagerCompat.from(this).notify(
@@ -997,6 +1024,7 @@ public class ChatSocketService extends Service {
             messageNotificationId(conversationId),
             notification
         );
+        return true;
     }
 
     /** 已在其他设备或前台读过的消息不再保留通知，也不补发等待中的提醒。 */
@@ -1023,7 +1051,6 @@ public class ChatSocketService extends Service {
         }
         notifiedMessageIds.remove(conversationId);
         notifiedMessageSeqs.remove(conversationId);
-        notifiedTitles.remove(conversationId);
     }
 
     private static String messageTag(String conversationId) {
@@ -1066,10 +1093,10 @@ public class ChatSocketService extends Service {
     }
 
     /**
-     * 拉取会话列表：用于通知标题、免打扰状态与成员昵称（失败静默，不阻塞消息提醒）。
+     * 拉取会话列表：用于通知标题、免打扰状态与成员昵称。
      * 拿不到状态时该会话的新消息只暂存最新一条（见 handleIncomingMessage），若之后仍无状态到达则不会弹通知。
      */
-    private void fetchConversations() {
+    private void fetchConversations(boolean allowRetry) {
         final String base = apiBase;
         final String bearer = token;
         final int connectGeneration = generation;
@@ -1087,11 +1114,13 @@ public class ChatSocketService extends Service {
         } catch (IllegalArgumentException e) {
             return;
         }
-        final OkHttpClient plainClient = httpClient.newBuilder().readTimeout(15, TimeUnit.SECONDS).build();
-        plainClient.newCall(request).enqueue(new okhttp3.Callback() {
+        final OkHttpClient plainClient = httpClient.newBuilder().readTimeout(15, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false).build();
+        conversationRequest = plainClient.newCall(request);
+        conversationRequest.enqueue(new okhttp3.Callback() {
             @Override
             public void onFailure(okhttp3.Call call, IOException e) {
-                // 拉取失败时保持已有标题/免打扰缓存，不阻塞消息提醒。
+                reportFailure(true);
             }
 
             @Override
@@ -1100,21 +1129,50 @@ public class ChatSocketService extends Service {
                 JSONArray conversations;
                 try (Response r = response) {
                     if (!r.isSuccessful() || r.body() == null) {
+                        reportFailure(r.code() >= 500 && r.code() < 600);
                         return;
                     }
                     conversations = new JSONArray(r.body().string());
-                } catch (Exception ignored) {
+                } catch (IOException e) {
+                    reportFailure(true);
+                    return;
+                } catch (org.json.JSONException e) {
+                    reportFailure(false);
                     return;
                 }
                 handler.post(() -> {
-                    if (connectGeneration != generation || !bearer.equals(token)) {
+                    if (connectGeneration != generation || !authenticated || !bearer.equals(token)) {
                         // 旧连接/旧账号的迟到响应直接丢弃，避免影响新会话。
                         return;
                     }
+                    conversationRequest = null;
                     applyFetchedConversations(conversations, versionsAtRequest);
                 });
             }
+
+            private void reportFailure(boolean transientFailure) {
+                handler.post(() -> {
+                    if (connectGeneration != generation || !authenticated) return;
+                    conversationRequest = null;
+                    // 仅网络异常与服务端暂时失败时补拉一次，沿用第二档重连间隔（2 秒）。
+                    if (allowRetry && transientFailure) {
+                        handler.postDelayed(retryConversations, RECONNECT_DELAYS_MS[1]);
+                        return;
+                    }
+                    conversationSyncFailed = true;
+                    updateForegroundNotification("会话同步失败，部分提醒可能延迟");
+                    publishState();
+                });
+            }
         });
+    }
+
+    private void cancelConversationFetch() {
+        handler.removeCallbacks(retryConversations);
+        if (conversationRequest != null) {
+            conversationRequest.cancel();
+            conversationRequest = null;
+        }
     }
 
     /** GET 结果按会话合并：请求后被事件更新过的会话跳过，其余会话用它完成初始化。 */
@@ -1186,7 +1244,11 @@ public class ChatSocketService extends Service {
         if (!title.isEmpty()) {
             conversationTitles.put(conversationId, title);
         }
-        mutedConversations.put(conversationId, conversation.optBoolean("muted", false));
+        boolean muted = conversation.optBoolean("muted", false);
+        mutedConversations.put(conversationId, muted);
+        if (muted && notifiedMessageIds.containsKey(conversationId)) {
+            cancelMessageNotification(conversationId);
+        }
         clearReadNotification(conversationId, conversation.optLong("lastReadSeq", 0L));
         JSONArray members = conversation.optJSONArray("members");
         if (members == null) {
@@ -1219,6 +1281,7 @@ public class ChatSocketService extends Service {
     }
 
     private void scheduleReconnect() {
+        cancelConversationFetch();
         if (stopped || terminalStopped) {
             return;
         }
@@ -1257,7 +1320,6 @@ public class ChatSocketService extends Service {
         }
         notifiedMessageIds.clear();
         notifiedMessageSeqs.clear();
-        notifiedTitles.clear();
         conversationTitles.clear();
         mutedConversations.clear();
         memberNames.clear();
@@ -1276,6 +1338,7 @@ public class ChatSocketService extends Service {
 
     private void closeSocket(String reason) {
         generation += 1;
+        cancelConversationFetch();
         WebSocket socket = webSocket;
         webSocket = null;
         authenticated = false;

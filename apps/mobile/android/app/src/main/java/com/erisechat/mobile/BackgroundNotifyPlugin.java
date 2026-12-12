@@ -50,6 +50,7 @@ public class BackgroundNotifyPlugin extends Plugin {
             JSObject data = new JSObject();
             data.put("running", running);
             data.put("connected", connected);
+            data.put("conversationSyncFailed", ChatSocketService.hasConversationSyncFailed());
             if (stopReason != null) {
                 data.put("stopReason", stopReason);
             }
@@ -157,10 +158,33 @@ public class BackgroundNotifyPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getPreviewMode(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("mode", ChatSocketService.getPreviewMode(getContext()));
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void setPreviewMode(PluginCall call) {
+        String mode = call.getString("mode");
+        if (!"full".equals(mode) && !"sender".equals(mode) && !"hidden".equals(mode)) {
+            call.reject("无效的通知预览方式");
+            return;
+        }
+        getBridge().executeOnMainThread(() -> {
+            ChatSocketService.setPreviewMode(getContext(), mode);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
     public void isRunning(PluginCall call) {
         JSObject result = new JSObject();
         result.put("running", ChatSocketService.isRunning());
         result.put("connected", ChatSocketService.isConnected());
+        result.put("conversationSyncFailed", ChatSocketService.hasConversationSyncFailed());
+        String blocked = blockedNotificationReason();
+        if (blocked != null) result.put("blockedReason", blocked);
         String stopReason = ChatSocketService.getLastStopReason();
         if (stopReason != null) {
             result.put("stopReason", stopReason);
@@ -192,7 +216,8 @@ public class BackgroundNotifyPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void checkAvailability(PluginCall call) {        Context context = getContext();
+    public void checkAvailability(PluginCall call) {
+        Context context = getContext();
         if (context != null) {
             ChatSocketService.ensureChannels(context);
         }
@@ -245,7 +270,8 @@ public class BackgroundNotifyPlugin extends Plugin {
         return null;
     }
 
-    private boolean needsNotificationPermission() {        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+    private boolean needsNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             return false;
         }
         Context context = getContext();
