@@ -2,7 +2,7 @@
 /**
  * Android 开发期热更新（docs/mobile.md §5.9）。
  *
- * 把 debug 变体的 WebView 指向本机 Vite dev server（http://localhost:5173），安装 EriseChat Dev
+ * 把 debug 变体的 WebView 指向本机 Vite dev server（http://localhost:5174），安装 EriseChat Dev
  * 并建立 adb 端口隧道。之后改 apps/web 保存即生效，不用重新打包；正式包不受影响，仍由
  * infra/build-apk.sh 把 Web 资源打进 APK。
  *
@@ -73,12 +73,19 @@ function writeDebugConfig() {
 async function assertDevServer() {
   try {
     // 探 127.0.0.1：Vite 只绑 IPv4 回环，Node 解析 localhost 可能先走 ::1。
-    const response = await fetch('http://127.0.0.1:5174', { signal: AbortSignal.timeout(2000) });
-    if (response.ok) return;
+    // 首页正常时，聊天页热重载仍可能错误回退到 Web 入口。
+    for (const route of ['/', '/chat']) {
+      const response = await fetch('http://127.0.0.1:5174' + route, {
+        headers: { Accept: 'text/html' },
+        signal: AbortSignal.timeout(2000),
+      });
+      if (!response.ok || !(await response.text()).includes('/src/main.android.ts')) {
+        abort(`${DEV_URL}${route} 未加载 Android 入口，请在 apps/web 运行 npm run dev:android`);
+      }
+    }
   } catch {
-    // 落到下面的提示
+    abort(`本机 Vite 未就绪（${DEV_URL}），先另开终端运行 apps/web 的 npm run dev:android`);
   }
-  abort(`本机 Vite 未就绪（${DEV_URL}），先另开终端运行 apps/web 的 npm run dev`);
 }
 
 async function main() {

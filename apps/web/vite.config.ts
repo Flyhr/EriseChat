@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { APP_VERSION } from './src/core/version'
+import { APP_VERSION } from './src/core/version.ts'
 
 /**
  * 把客户端版本写入 dist/web-version.json，随静态资源一起部署。
@@ -26,25 +25,20 @@ function androidIndex(): Plugin {
 }
 
 /**
- * 开发期让 Android 界面直接占用根路径：Vite 默认把 / 映射到 index.html（Web 界面），
- * android 模式下改为返回 index.android.html，壳内 URL 与实际产物保持一致。
+ * Android 开发态沿用 Vite 的 SPA 回退。首页、会话和设置深链接都命中 index.html，
+ * 统一在注入热更新脚本前换成 Android 入口，避免刷新后加载 Web 界面。
  */
 function androidDevIndex(): Plugin {
   return {
     name: 'erisechat-android-dev-index',
     apply: 'serve',
-    configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
-        const url = (req.url ?? '').split('?')[0]
-        if (url !== '/' && url !== '/index.html') return next()
-        try {
-          const html = await server.transformIndexHtml('/', readFileSync('index.android.html', 'utf8'))
-          res.setHeader('Content-Type', 'text/html; charset=utf-8')
-          res.end(html)
-        } catch (error) {
-          next(error)
-        }
-      })
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html, context) {
+        return context.path === '/index.html'
+          ? html.replace('src="/src/main.ts"', 'src="/src/main.android.ts"')
+          : html
+      },
     },
   }
 }
@@ -66,15 +60,14 @@ function webVersionFile(version: string): Plugin {
 // 开发期把 /api、/ws 代理到本机服务端（Kestrel 127.0.0.1:6580）；生产环境由服务端同域提供，
 // 不需要代理（见 docs/project-overview.md §7.4：构建产物复制到 server/Chat.Server/wwwroot/）。
 //
-// 两套产物按构建目标分开，避免「相对资源」与「深链接」互相冲突：
+// 三套产物按构建目标分开，避免「相对资源」与「深链接」互相冲突：
 //   - Web（默认 mode=production）：base '/'，产物 dist/web，供服务端同域托管。
 //     刷新 /chat/<id> 时，/assets/* 必须从站点根解析；若用 './' 会变成 /chat/assets/*，
 //     静态中间件未命中后回退成 index.html，脚本以 HTML 加载 → 白屏。
-//   - 壳（mode=file）：base './'，产物 dist/file，供 Electron file:// 与 Android WebView 加载。
+//   - Windows（mode=file）：base './'，产物 dist/file，供 Electron file:// 加载。
 //     壳资源不在站点根，绝对路径会解析到 file:///assets/ 或错误 origin。
 // 消费者：infra/docker/Dockerfile、infra/publish-linux.sh 取 dist/web；
-//         apps/desktop/electron-builder.yml、apps/mobile/capacitor.config.ts、
-//         infra/build-apk.sh 取 dist/file。
+//         apps/desktop/electron-builder.yml 取 dist/file，apps/mobile/capacitor.config.ts 取 dist/android。
 export default defineConfig(({ mode }) => {
   const forFile = mode === 'file'
   // Android 独立界面（src/main.android.ts + index.android.html）：同样用相对资源，产物单独放 dist/android。
@@ -108,9 +101,7 @@ export default defineConfig(({ mode }) => {
       outDir: forFile ? 'dist/file' : forAndroid ? 'dist/android' : 'dist/web',
       sourcemap: false,
       target: 'es2022',
-      rollupOptions: forAndroid
-        ? { input: new URL('./index.android.html', import.meta.url).pathname }
-        : undefined,
+      rollupOptions: forAndroid ? { input: 'index.android.html' } : undefined,
     },
   }
 })
