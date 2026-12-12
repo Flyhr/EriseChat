@@ -19,6 +19,7 @@ const props = withDefaults(
     showBack?: boolean
     /** 群头像 files.id（F-23）：仅群聊可能有值；null 表示未设置。 */
     avatarFileId?: string | null
+    avatarSize?: number
     /** 当前会话是否免打扰：决定菜单里显示「消息免打扰」还是「取消免打扰」。 */
     muted?: boolean
     /** 是否显示 1:1 语音/视频入口（仅 Windows/Android 壳的单聊，Web 浏览器不声明通话能力）。 */
@@ -124,7 +125,7 @@ defineExpose({ moreButtonEl: moreButton })
       <Avatar
         :display-name="title"
         :avatar-file-id="avatarFileId ?? undefined"
-        :size="36"
+        :size="avatarSize ?? 36"
         class="ec-chat-header__avatar"
       />
 
