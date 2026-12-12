@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { presenceLabelOf } from '../core/presence'
 import AppIcon from './AppIcon.vue'
 import Avatar from './Avatar.vue'
@@ -17,8 +17,9 @@ const props = withDefaults(
     peerPresence?: boolean
     /** 窄屏（≤800）显示返回按钮（批次4 启用）。 */
     showBack?: boolean
-    /** 群头像 files.id（F-23）：仅群聊可能有值；null 表示未设置。 */
+    /** 单聊对方或群聊的头像文件。 */
     avatarFileId?: string | null
+    avatarName?: string
     avatarSize?: number
     /** 当前会话是否免打扰：决定菜单里显示「消息免打扰」还是「取消免打扰」。 */
     muted?: boolean
@@ -71,11 +72,25 @@ function pick(action: 'search' | 'files' | 'mute' | 'group'): void {
   else emit('open-group')
 }
 
-function onDocumentPointerDown(event: PointerEvent): void {
+function onOutsideInteraction(event: Event): void {
   if (!menuOpen.value) return
   const target = event.target as Node | null
   if (target && moreWrap.value?.contains(target)) return
   closeMenu(false)
+}
+
+function moveMenuFocus(event: KeyboardEvent): void {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  const menu = event.currentTarget as HTMLElement
+  const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+  const current = items.indexOf(event.target as HTMLButtonElement)
+  if (current < 0) return
+  event.preventDefault()
+  const step = event.key === 'ArrowUp' ? -1 : 1
+  let next = (current + step + items.length) % items.length
+  if (event.key === 'Home') next = 0
+  if (event.key === 'End') next = items.length - 1
+  items[next].focus()
 }
 
 function onDocumentKeyDown(event: KeyboardEvent): void {
@@ -85,22 +100,17 @@ function onDocumentKeyDown(event: KeyboardEvent): void {
   closeMenu()
 }
 
-watch(menuOpen, (open) => {
-  if (typeof document === 'undefined') return
-  if (open) {
-    document.addEventListener('pointerdown', onDocumentPointerDown, true)
-    // 捕获阶段注册，保证早于聊天页的 bubble 监听。
-    document.addEventListener('keydown', onDocumentKeyDown, true)
-  } else {
-    document.removeEventListener('pointerdown', onDocumentPointerDown, true)
+watch(menuOpen, (open, _, onCleanup) => {
+  if (!open || typeof document === 'undefined') return
+  document.addEventListener('pointerdown', onOutsideInteraction, true)
+  document.addEventListener('focusin', onOutsideInteraction, true)
+  // 捕获阶段注册，保证早于聊天页的 bubble 监听。
+  document.addEventListener('keydown', onDocumentKeyDown, true)
+  onCleanup(() => {
+    document.removeEventListener('pointerdown', onOutsideInteraction, true)
+    document.removeEventListener('focusin', onOutsideInteraction, true)
     document.removeEventListener('keydown', onDocumentKeyDown, true)
-  }
-})
-
-onBeforeUnmount(() => {
-  if (typeof document === 'undefined') return
-  document.removeEventListener('pointerdown', onDocumentPointerDown, true)
-  document.removeEventListener('keydown', onDocumentKeyDown, true)
+  })
 })
 
 // 详情容器关闭后把焦点还给「更多」按钮（批次 B2 焦点归还）。
@@ -108,7 +118,7 @@ defineExpose({ moreButtonEl: moreButton })
 </script>
 
 <template>
-  <header class="ec-chat-header">
+  <header class="ec-chat-header" :class="{ 'ec-chat-header--menu-open': menuOpen }">
     <div class="ec-chat-header__main">
       <button
         v-if="showBack"
@@ -124,6 +134,7 @@ defineExpose({ moreButtonEl: moreButton })
       <!-- UI-D P2：头像常驻（单聊用彩色首字母回退），在线状态改为标题下方副标题。 -->
       <Avatar
         :display-name="title"
+        :seed="avatarName"
         :avatar-file-id="avatarFileId ?? undefined"
         :size="avatarSize ?? 36"
         class="ec-chat-header__avatar"
@@ -212,6 +223,7 @@ defineExpose({ moreButtonEl: moreButton })
           class="ec-chat-header__menu"
           role="menu"
           aria-label="会话操作"
+          @keydown="moveMenuFocus"
         >
           <button type="button" role="menuitem" class="ec-chat-header__menu-item" @click="pick('search')">
             <AppIcon name="search" :size="16" />
@@ -352,6 +364,11 @@ defineExpose({ moreButtonEl: moreButton })
 }
 
 /* 「更多」菜单：相对触发按钮定位；阴影只用于浮层（批次 B1 规则）。 */
+/* 顶栏是纵向 flex 子项，展开时沿用菜单层级，覆盖消息区和输入浮层。 */
+.ec-chat-header--menu-open {
+  z-index: 30;
+}
+
 .ec-chat-header__more-wrap {
   position: relative;
   display: inline-flex;
@@ -359,12 +376,16 @@ defineExpose({ moreButtonEl: moreButton })
 
 .ec-chat-header__menu {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + var(--ec-space-1));
   right: 0;
   z-index: 30;
   display: flex;
   flex-direction: column;
   min-width: 168px;
+  /* 横屏或键盘抬起时为顶栏和安全区留白，菜单内部可滚动。 */
+  max-height: calc(100dvh - var(--ec-header-height) - var(--ec-safe-top) - var(--ec-safe-bottom) - var(--ec-space-3));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--ec-space-1);
   border: 1px solid var(--ec-border);
   border-radius: var(--ec-radius-md);

@@ -53,13 +53,11 @@ const resolvedUrl = computed(() => props.avatarUrl ?? loadedUrl.value)
 const showImage = computed(() => Boolean(resolvedUrl.value) && !loadFailed.value)
 
 async function loadAvatar(fileId: string | undefined): Promise<void> {
-  if (!fileId || props.avatarUrl) {
-    loadedUrl.value = null
-    loadFailed.value = false
-    return
-  }
-
+  // 切换到无头像的会话也必须使上一次下载失效，加载期间不能展示上一位联系人。
   const seq = ++requestSeq
+  loadedUrl.value = null
+  loadFailed.value = false
+  if (!fileId || props.avatarUrl) return
   try {
     const url = await getOrLoadBlobUrl(fileId, () => filesApi.downloadBlob(fileId))
     if (seq !== requestSeq) return
@@ -97,8 +95,8 @@ onBeforeUnmount(() => {
       width: dimension,
       height: dimension,
       fontSize,
-      backgroundColor: showImage ? undefined : tone.bg,
-      color: showImage ? undefined : tone.fg,
+      '--avatar-bg': showImage ? undefined : tone.bg,
+      '--avatar-fg': showImage ? undefined : tone.fg,
     }"
     :title="displayName"
   >
@@ -121,11 +119,17 @@ onBeforeUnmount(() => {
   justify-content: center;
   overflow: hidden;
   border-radius: var(--ec-radius-full);
-  background: var(--ec-brand-050);
-  color: var(--ec-brand-600);
+  background: var(--avatar-bg, var(--ec-brand-050));
+  color: var(--avatar-fg, var(--ec-brand-600));
   font-weight: var(--ec-font-weight-semibold);
   line-height: 1;
   user-select: none;
+}
+
+/* Android 深色首字头像沿用名称色，只取两成浅底色混入深色表面，避免连续亮色块。 */
+html[data-ec-theme='dark'] .android-layout .ec-avatar {
+  background: color-mix(in srgb, var(--avatar-bg, var(--ec-surface)) 20%, var(--ec-surface));
+  color: var(--avatar-bg, var(--ec-text-primary));
 }
 
 .ec-avatar__image {

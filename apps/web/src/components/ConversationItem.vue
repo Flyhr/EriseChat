@@ -57,7 +57,9 @@ const avatarFileId = computed(
 )
 /** 头像首字母/配色固定用账号原昵称（群聊用群名），不随好友备注变化。 */
 const avatarName = computed(() =>
-  props.conversation.type === 'group' ? title.value : otherMember.value?.displayName ?? title.value,
+  props.conversation.type === 'group'
+    ? props.conversation.title.trim() || '群聊'
+    : otherMember.value?.displayName ?? title.value,
 )
 
 // UI-D P2：单聊头像右下在线点。未知状态不显示（v1 无初始查询，不能把「未知」画成离线）。
