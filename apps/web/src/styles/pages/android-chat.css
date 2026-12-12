@@ -202,21 +202,23 @@
 
 .android-shortcuts__badge {
   position: absolute;
-  top: -2px;
-  right: -8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 var(--ec-space-1);
-  border: 2px solid var(--ec-bg-canvas);
+  top: 0;
+  /* 角标向外伸出两格，描边取最小间距的一半，保持在头像轨道内。 */
+  right: calc(-1 * var(--ec-space-2));
+  outline: calc(var(--ec-space-1) / 2) solid var(--ec-bg-canvas);
+}
+
+.android-shortcuts__muted {
+  position: absolute;
+  right: calc(-1 * var(--ec-space-1));
+  bottom: 0;
+  display: grid;
+  width: var(--ec-space-4);
+  height: var(--ec-space-4);
+  place-items: center;
   border-radius: var(--ec-radius-full);
-  background: var(--ec-brand-600);
-  color: var(--ec-text-inverse);
-  font-size: 10px;
-  font-weight: var(--ec-font-weight-semibold);
-  line-height: 1;
+  background: var(--ec-bg-canvas);
+  color: var(--ec-text-secondary);
 }
 
 .android-shortcuts__name {

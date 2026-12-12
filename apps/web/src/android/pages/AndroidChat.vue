@@ -17,6 +17,7 @@ import MessageActionMenu from '../../components/MessageActionMenu.vue'
 import MessageList from '../../components/MessageList.vue'
 import NoticeBar from '../../components/NoticeBar.vue'
 import SendBox from '../../components/SendBox.vue'
+import UnreadBadge from '../../components/UnreadBadge.vue'
 import { conversationTitle, otherMemberOf } from '../../core/conversationTitle'
 import { groupAvatarFileIdOf } from '../../core/groupAvatar'
 import type { Conversation } from '../../types/frames'
@@ -40,6 +41,7 @@ export default defineComponent({
     MessageList,
     NoticeBar,
     SendBox,
+    UnreadBadge,
   },
   setup() {
     const page = useChatPage()
@@ -76,8 +78,11 @@ export default defineComponent({
       )
     }
     function shortcutAriaLabel(conversation: Conversation, unread: number): string {
-      const title = shortcutTitle(conversation)
-      return unread > 0 ? `${title}，${unread} 条未读` : title
+      const labels = [shortcutTitle(conversation)]
+      if (conversation.muted) labels.push('免打扰')
+      if (unread > 0) labels.push(`${unread} 条未读`)
+      else if (conversation.markedUnread) labels.push('已标为未读')
+      return labels.join('，')
     }
     function createChat(key: string): void {
       if (key === 'group') void router.push({ name: 'new-group' })
@@ -153,8 +158,14 @@ export default defineComponent({
                   :avatar-file-id="shortcutAvatarFileId(conversation)"
                   :size="44"
                 />
-                <span v-if="unreadOf(conversation.conversationId)" class="android-shortcuts__badge">
-                  {{ unreadOf(conversation.conversationId) > 99 ? '99+' : unreadOf(conversation.conversationId) }}
+                <!-- 与会话行一致，手动标记只补显示值，不计入真实未读。读屏由整个按钮提供。 -->
+                <UnreadBadge
+                  class="android-shortcuts__badge"
+                  :count="Math.max(unreadOf(conversation.conversationId), conversation.markedUnread ? 1 : 0)"
+                  aria-hidden="true"
+                />
+                <span v-if="conversation.muted" class="android-shortcuts__muted">
+                  <AppIcon name="mute" :size="13" />
                 </span>
               </span>
               <span class="android-shortcuts__name">{{ shortcutTitle(conversation) }}</span>

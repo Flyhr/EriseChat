@@ -28,7 +28,15 @@ const props = withDefaults(
     /** 当前会话是否已满足通话门槛（好友或双方都发过消息）；不满足时按钮置灰但仍可点，用提示告知原因。 */
     callAllowed?: boolean
   }>(),
-  { showBack: false, avatarFileId: null, muted: false, callEnabled: false, callAllowed: true },
+  {
+    // 可选布尔值缺省时保留未知，避免 Vue 把未传入的状态当作离线。
+    peerPresence: undefined,
+    showBack: false,
+    avatarFileId: null,
+    muted: false,
+    callEnabled: false,
+    callAllowed: true,
+  },
 )
 
 const emit = defineEmits<{
@@ -142,7 +150,7 @@ defineExpose({ moreButtonEl: moreButton })
 
       <div class="ec-chat-header__identity">
         <h2 class="ec-chat-header__title" :title="title">{{ title }}</h2>
-        <p class="ec-chat-header__subtitle">
+        <p v-if="isGroup || peerPresence !== undefined" class="ec-chat-header__subtitle">
           <template v-if="!isGroup">
             <PresenceDot :online="peerPresence" />
             <span>{{ presenceText }}</span>
