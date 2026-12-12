@@ -1,20 +1,12 @@
 // 联系人页逻辑：Web 与 Android 联系人页共用的页面逻辑，模板绑定由各页自行渲染。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { blocksApi } from '../api/blocks'
 import type { UserProfile } from '../api/users'
 import type { Conversation, Message } from '../types/frames'
 import type { Friend, FriendRequest } from '../types/frames'
-import AppDialog from '../components/AppDialog.vue'
-import SearchInput from '../components/SearchInput.vue'
-import AppIcon from '../components/AppIcon.vue'
-import Avatar from '../components/Avatar.vue'
-import ContactProfile from '../components/ContactProfile.vue'
-import EmptyState from '../components/EmptyState.vue'
-import InlineSearchResults from '../components/InlineSearchResults.vue'
-import NewGroupDialog from '../components/NewGroupDialog.vue'
-import PresenceDot from '../components/PresenceDot.vue'
 import { friendlyError } from '../core/errorMessages'
+import { canEditGroupProfile } from '../core/groupProfile'
 import { useInlineSearch } from '../core/inlineSearch'
 import { enter, type MotionHandle } from '../core/motion'
 import { showToast } from '../core/toast'
@@ -24,7 +16,7 @@ import { usePresenceStore } from '../stores/presence'
 
 export function useContactsPage() {
 
-type ContactsTab = 'friends' | 'requests'
+type ContactsTab = 'friends' | 'groups' | 'requests'
 
 /** 资料区所需的最小用户信息（UserProfile 结构兼容；邮箱仅好友与本人有值）。 */
 interface ContactUser {
@@ -35,15 +27,20 @@ interface ContactUser {
 }
 
 const router = useRouter()
+const route = useRoute()
 const conversations = useConversationsStore()
 const presence = usePresenceStore()
 const friends = useFriendsStore()
 
-const tab = ref<ContactsTab>(router.currentRoute.value.query.tab === 'requests' ? 'requests' : 'friends')
+// 页签写入当前历史项，进入群聊后返回仍留在群聊列表。
+const tab = computed<ContactsTab>(() => {
+  const value = route.query.tab
+  return value === 'requests' || value === 'groups' ? value : 'friends'
+})
 
 // 搜索态（内联搜索：联系人 + 聊天信息；陌生人单独分类，默认不展示）
 const {
-  query: searchQuery,
+  query: inlineQuery,
   keyword: searchKeyword,
   category: searchCategory,
   loading: searchLoading,
@@ -55,6 +52,32 @@ const {
   clear: clearSearch,
   setCategory: setSearchCategory,
 } = useInlineSearch()
+
+// 群名只在自己可见的会话快照中筛选，不触发查人和跨会话消息搜索。
+const groupQuery = ref('')
+const searchPrompt = computed(() => tab.value === 'groups' ? '搜索群聊' : '搜索联系人或聊天信息')
+const searchQuery = computed({
+  get: () => tab.value === 'groups' ? groupQuery.value : inlineQuery.value,
+  set: (value: string) => {
+    if (tab.value === 'groups') groupQuery.value = value
+    else inlineQuery.value = value
+  },
+})
+const groupSections = computed(() => {
+  const keyword = groupQuery.value.trim().toLowerCase()
+  const managed: Conversation[] = []
+  const joined: Conversation[] = []
+  for (const group of conversations.sorted) {
+    if (group.type !== 'group' || !group.title.toLowerCase().includes(keyword)) continue
+    // 群主可转让，按当前成员角色归类，不按创建人归类。
+    if (canEditGroupProfile(group, selfUserId.value)) managed.push(group)
+    else joined.push(group)
+  }
+  return [
+    { label: '我管理的群', groups: managed },
+    { label: '我加入的群', groups: joined },
+  ].filter((section) => section.groups.length > 0)
+})
 
 // 选中与操作态
 const selectedUser = ref<ContactUser | null>(null)
@@ -122,13 +145,19 @@ async function ensureFriendsLoaded(): Promise<void> {
 }
 
 function switchTab(next: ContactsTab): void {
-  tab.value = next
+  void router.replace({ query: { ...route.query, tab: next === 'friends' ? undefined : next } })
+}
+
+watch(tab, (next) => {
   clearSelection()
+  clearKeyword()
   requestError.value = ''
   if (next === 'friends') {
     void ensureFriendsLoaded()
+  } else if (next === 'groups') {
+    void loadConversations()
   }
-}
+})
 
 // U-17：好友首屏骨架一次性入场（5 行，受控 stagger）；真实好友行不加 stagger
 // （AGENTS.md §14.9 消息流禁令），切换页签重新出现时重播。
@@ -166,6 +195,7 @@ watch(
 // ---------------------------------------------------------------------------
 
 function clearKeyword(): void {
+  groupQuery.value = ''
   clearSearch()
 }
 
@@ -332,15 +362,25 @@ async function startDirectChat(user: ContactUser): Promise<void> {
   }
 }
 
-async function onGroupCreated(conversation: Conversation): Promise<void> {
+async function openGroup(conversation: Conversation): Promise<void> {
   await router.push({ name: 'chat', params: { conversationId: conversation.conversationId } })
+}
+
+const groupLoadError = ref('')
+async function loadConversations(): Promise<void> {
+  groupLoadError.value = ''
+  try {
+    await conversations.load()
+  } catch (error) {
+    groupLoadError.value = friendlyError(error)
+  }
 }
 
 void ensureFriendsLoaded()
 void ensureBlocksLoaded()
 // 内联搜索的聊天信息行要用会话标题与成员昵称（SearchResultItem 从会话 store 取），
 // 联系人页不加载会话列表时会退化成会话 ID 与「未知用户」，这里幂等补齐。
-void conversations.load().catch(() => undefined)
+void loadConversations()
 
   return {
   router,
@@ -386,7 +426,11 @@ void conversations.load().catch(() => undefined)
   ensureBlocksLoaded,
   toggleBlock,
   startDirectChat,
-  onGroupCreated,
+  openGroup,
+  groupSections,
+  groupLoadError,
+  loadConversations,
+  searchPrompt,
   searchQuery,
   searchKeyword,
   searchCategory,

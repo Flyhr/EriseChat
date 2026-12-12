@@ -118,13 +118,11 @@
 
 .contacts-page__result-name {
   gap: var(--ec-space-1);
-  min-width: 0;
   font-size: 15px;
   font-weight: var(--ec-font-weight-medium);
 }
 
 /* 备注可能很长：名称与邮箱都单行省略，行高稳定在 68px。 */
-.contacts-page__result-label,
 .contacts-page__result-email {
   min-width: 0;
   overflow: hidden;

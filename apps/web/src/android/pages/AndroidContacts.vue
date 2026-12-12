@@ -1,5 +1,5 @@
 // 联系人页（UI-03 批次2 双栏 + F-17 批次5 好友体系）：
-// 左栏「好友 / 申请」两块切换，右栏资料区（ContactProfile）。
+// 左栏「好友 / 群聊 / 申请」切换，右栏资料区（ContactProfile）。
 // - 好友：按分组展示（备注优先显示），选中可查看资料、维护备注/分组、删除好友；
 // - 申请：收到的申请可接受/拒绝，发出的可撤销（实时推送由 friends store 接收）；
 // - 搜索：头部搜索框输入即内联搜索「联系人 + 聊天信息」，好友与会话成员归「联系人」，陌生人单独分类；
@@ -58,8 +58,8 @@ export default defineComponent({
         <SearchInput
           v-model="searchQuery"
           class="contacts-page__searchbox"
-          placeholder="搜索联系人或聊天信息"
-          aria-label="搜索联系人或聊天信息"
+          :placeholder="searchPrompt"
+          :aria-label="searchPrompt"
           :maxlength="64"
           leading-icon
           @escape="clearKeyword"
@@ -96,6 +96,16 @@ export default defineComponent({
           @click="switchTab('friends')"
         >
           好友
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="contacts-page__tab"
+          :class="{ 'contacts-page__tab--active': tab === 'groups' }"
+          :aria-selected="tab === 'groups'"
+          @click="switchTab('groups')"
+        >
+          群聊
         </button>
         <button
           type="button"
@@ -161,6 +171,33 @@ export default defineComponent({
           title="还没有好友"
           description="在顶部搜索框按昵称或完整邮箱查找同事，发送好友申请。"
         />
+      </div>
+
+      <div v-else-if="tab === 'groups'" class="contacts-page__section">
+        <p v-if="groupLoadError" class="contacts-page__hint" role="alert">
+          {{ groupLoadError }}
+          <button type="button" class="contacts-page__request-btn" @click="loadConversations">重试</button>
+        </p>
+        <template v-for="section in groupSections" :key="section.label">
+          <h3 class="contacts-page__group">{{ section.label }} · {{ section.groups.length }}</h3>
+          <ul class="contacts-page__results">
+            <li v-for="group in section.groups" :key="group.conversationId">
+              <button type="button" class="contacts-page__result" @click="openGroup(group)">
+                <Avatar :display-name="group.title" :avatar-file-id="group.avatarFileId ?? undefined" :size="36" />
+                <span class="contacts-page__result-info">
+                  <span class="contacts-page__result-name">
+                    <span class="contacts-page__result-label">{{ group.title }}</span>
+                  </span>
+                  <span class="contacts-page__result-meta">{{ group.members.length }} 人</span>
+                </span>
+              </button>
+            </li>
+          </ul>
+        </template>
+        <template v-if="!groupLoadError && groupSections.length === 0">
+          <p v-if="conversations.loading" class="contacts-page__hint" role="status">正在加载群聊…</p>
+          <EmptyState v-else icon="groups" :title="searchQuery.trim() ? '未找到群聊' : '还没有群聊'" />
+        </template>
       </div>
 
       <!-- 申请 -->
