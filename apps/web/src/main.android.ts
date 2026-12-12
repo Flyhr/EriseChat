@@ -1,5 +1,6 @@
 import { mountClient } from './bootstrap'
 import AndroidLayout from './android/AndroidLayout.vue'
+import './styles/pages/android-new-group.css'
 
 mountClient(AndroidLayout, {
   login: () => import('./android/pages/AndroidLogin.vue'),

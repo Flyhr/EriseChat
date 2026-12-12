@@ -7,6 +7,8 @@ import { friendlyError } from '../core/errorMessages'
 import { isInviteTokenLike } from '../core/inviteToken'
 import { showToast } from '../core/toast'
 import { useAuthStore } from '../stores/auth'
+import ContactActionPage from '../components/ContactActionPage.vue'
+import Avatar from '../components/Avatar.vue'
 import { useConversationsStore } from '../stores/conversations'
 
 // 群邀请链接落地页（C1c）：登录后由用户确认再加入；服务端负责有效期、撤销、发起人权限、
@@ -17,8 +19,11 @@ const auth = useAuthStore()
 const conversations = useConversationsStore()
 
 // 令牌跟随当前路由：同一应用内从 /join/A 切到 /join/B 会复用本组件，不能只在挂载时读一次。
-const token = computed(() => (typeof route.params.token === 'string' ? route.params.token : ''))
-const loading = ref(true)
+const direct = computed(() => route.name === 'join')
+const link = ref('')
+const pastedToken = ref('')
+const token = computed(() => direct.value ? String(route.params.token ?? '') : pastedToken.value)
+const loading = ref(false)
 const joining = ref(false)
 const preview = ref<GroupInvitePreview | null>(null)
 const errorMessage = ref('')
@@ -32,12 +37,13 @@ async function loadPreview(): Promise<void> {
   const request = ++previewRequest
   preview.value = null
   errorMessage.value = ''
-  loading.value = true
+  loading.value = false
+  if (!direct.value && !currentToken) return
   if (!isInviteTokenLike(currentToken)) {
     errorMessage.value = '邀请链接无效'
-    loading.value = false
     return
   }
+  loading.value = true
   try {
     const result = await inviteLinksApi.preview(currentToken)
     if (request !== previewRequest) return
@@ -84,7 +90,7 @@ async function join(): Promise<void> {
     if (!isSameSession(session) || currentToken !== token.value) return
     conversations.upsert([conversation])
     showToast('已加入群聊', 'success')
-    await router.push({ name: 'chat', params: { conversationId: conversation.conversationId } })
+    await router.replace({ name: 'chat', params: { conversationId: conversation.conversationId } })
   } catch (error) {
     if (!isSameSession(session) || currentToken !== token.value) return
     showToast(friendlyError(error), 'error')
@@ -95,117 +101,112 @@ async function join(): Promise<void> {
 
 function openConversation(): void {
   if (!preview.value) return
-  void router.push({ name: 'chat', params: { conversationId: preview.value.conversationId } })
+  void router.replace({ name: 'chat', params: { conversationId: preview.value.conversationId } })
 }
 
-function goHome(): void {
-  void router.push({ name: 'chat' })
+const action = computed(() => {
+  if (joining.value) return '加入中…'
+  if (loading.value) return '正在查看…'
+  if (preview.value?.alreadyMember) return '进入群聊'
+  if (preview.value && !preview.value.revoked && !preview.value.expired) return '加入群聊'
+  return direct.value ? '回到消息' : '查看群聊'
+})
+
+function submit(): void {
+  if (loading.value || joining.value) return
+  const group = preview.value
+  if (group?.alreadyMember) return openConversation()
+  if (group && !group.revoked && !group.expired) {
+    void join()
+    return
+  }
+  if (direct.value) {
+    void router.replace({ name: 'chat' })
+    return
+  }
+  // 只取邀请标识，始终通过当前服务器预览，绝不打开粘贴的网址。
+  const value = link.value.trim()
+  const id = /^(?:https?:\/\/[^/?#\s]+)?\/join\/([^/?#\s]+)\/?(?:[?#].*)?$/i.exec(value)?.[1]
+  if (!isInviteTokenLike(id)) {
+    errorMessage.value = '请输入有效的群邀请链接'
+    return
+  }
+  if (id === pastedToken.value) void loadPreview()
+  else pastedToken.value = id
+}
+
+function clearPreview(): void {
+  pastedToken.value = ''
+  errorMessage.value = ''
+  preview.value = null
 }
 </script>
 
 <template>
-  <main class="join-page">
-    <section class="join-card" :aria-busy="loading || joining">
-      <p v-if="loading" class="join-card__hint">正在打开邀请链接…</p>
-
-      <template v-else-if="errorMessage">
-        <h1 class="join-card__title">邀请链接不可用</h1>
-        <p class="join-card__hint">{{ errorMessage }}</p>
-        <button class="join-card__action" type="button" @click="goHome">回到消息</button>
-      </template>
-
-      <template v-else-if="preview">
-        <h1 class="join-card__title">{{ preview.title }}</h1>
-        <p class="join-card__meta">
-          群主 {{ preview.creatorDisplayName }} · {{ preview.memberCount }}/{{ preview.maxMembers }} 人
-        </p>
-
-        <p v-if="preview.revoked" class="join-card__hint">链接已被撤销</p>
-        <p v-else-if="preview.expired" class="join-card__hint">链接已过期</p>
-        <p v-else-if="preview.alreadyMember" class="join-card__hint">你已在该群聊中</p>
-
-        <button v-if="preview.alreadyMember" class="join-card__action" type="button" @click="openConversation">
-          进入群聊
-        </button>
-        <button
-          v-else-if="!preview.revoked && !preview.expired"
-          class="join-card__action"
-          type="button"
-          :disabled="joining"
-          @click="join"
-        >
-          {{ joining ? '加入中…' : '加入群聊' }}
-        </button>
-        <button
-          v-if="preview.revoked || preview.expired"
-          class="join-card__action join-card__action--plain"
-          type="button"
-          @click="goHome"
-        >
-          回到消息
-        </button>
-      </template>
-    </section>
-  </main>
+  <ContactActionPage
+    title="加入群聊"
+    :action="action"
+    :fallback="direct ? 'chat' : 'contacts'"
+    :busy="joining"
+    :disabled="loading"
+    @submit="submit"
+  >
+    <!-- 键盘只触发预览，加入必须显式点击页面底部的确认按钮。 -->
+    <form v-if="!direct" @submit.prevent="!preview && submit()">
+      <input
+        v-model="link"
+        class="contact-field"
+        type="text"
+        autocomplete="off"
+        autocapitalize="off"
+        :spellcheck="false"
+        :readonly="joining"
+        placeholder="粘贴群邀请链接"
+        aria-label="群邀请链接"
+        enterkeyhint="go"
+        @input="clearPreview"
+      />
+    </form>
+    <p v-if="errorMessage" class="contact-feedback" role="alert">{{ errorMessage }}</p>
+    <template v-else-if="preview">
+      <section class="group-preview" aria-label="群聊信息">
+        <Avatar :display-name="preview.title" :size="44" />
+        <div>
+          <h2>{{ preview.title }}</h2>
+          <p>群主 {{ preview.creatorDisplayName }} · {{ preview.memberCount }}/{{ preview.maxMembers }} 人</p>
+        </div>
+      </section>
+      <p v-if="preview.alreadyMember" class="contact-feedback">你已在该群聊中</p>
+      <p v-else-if="preview.revoked" class="contact-feedback" role="alert">邀请链接已撤销</p>
+      <p v-else-if="preview.expired" class="contact-feedback" role="alert">邀请链接已过期</p>
+    </template>
+  </ContactActionPage>
 </template>
 
 <style scoped>
-.join-page {
+.group-preview {
   display: flex;
-  min-height: 100vh;
-  min-height: 100dvh;
   align-items: center;
-  justify-content: center;
-  padding: var(--ec-space-6);
-  background: var(--ec-bg-canvas);
-}
-
-.join-card {
-  display: flex;
-  width: min(420px, 100%);
-  flex-direction: column;
   gap: var(--ec-space-3);
-  padding: var(--ec-space-6);
-  border: 1px solid var(--ec-border);
-  border-radius: var(--ec-radius-lg);
+  padding: var(--ec-space-3);
+  border-radius: var(--ec-radius-panel);
   background: var(--ec-surface);
-  box-shadow: var(--ec-shadow-sm);
+  overflow-wrap: anywhere;
 }
 
-.join-card__title {
+form + .group-preview {
+  margin-top: var(--ec-space-3);
+}
+
+.group-preview h2 {
   margin: 0;
-  font-size: var(--ec-font-size-page-title);
-  font-weight: 600;
   color: var(--ec-text-primary);
+  font-size: var(--ec-font-size-body);
 }
 
-.join-card__meta,
-.join-card__hint {
-  margin: 0;
-  font-size: var(--ec-font-size-secondary);
+.group-preview p {
+  margin: var(--ec-space-1) 0 0;
   color: var(--ec-text-secondary);
-}
-
-.join-card__action {
-  align-self: flex-start;
-  padding: var(--ec-space-2) var(--ec-space-4);
-  border: none;
-  border-radius: var(--ec-radius-md);
-  background: var(--ec-brand-600);
-  color: var(--ec-text-inverse);
   font-size: var(--ec-font-size-secondary);
-  cursor: pointer;
-  transition: opacity var(--ec-transition-fast) var(--ec-ease);
-}
-
-.join-card__action:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.join-card__action--plain {
-  background: transparent;
-  color: var(--ec-text-secondary);
-  border: 1px solid var(--ec-border);
 }
 </style>

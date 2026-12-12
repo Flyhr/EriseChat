@@ -61,17 +61,15 @@ let unsubscribeBackgroundClick: (() => void) | null = null
 
 const isBlankLayout = computed(() => route.meta.layout === 'blank')
 
-// 会话详情把完整高度留给聊天区，登录和邀请布局也没有导航；Android 的新建群聊页同属二级页。
+// 会话详情、空白布局及路由标记的二级页都隐藏底部导航。
 const isConversationDetail = computed(() => {
   const conversationId = route.params.conversationId
   return route.name === 'chat' && typeof conversationId === 'string' && conversationId.length > 0
 })
-const isAndroidSubPage = computed(
-  () => route.name === 'new-group' || route.name === 'favorite-detail',
-)
+const isSubPage = computed(() => route.meta.hideBottomNav === true)
 const showBottomNav = computed(
   () =>
-    auth.isLoggedIn && !isBlankLayout.value && !isConversationDetail.value && !isAndroidSubPage.value,
+    auth.isLoggedIn && !isBlankLayout.value && !isConversationDetail.value && !isSubPage.value,
 )
 
 /** F-01：点击系统通知打开对应会话；已在该会话时不重复跳转。 */

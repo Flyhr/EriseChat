@@ -67,8 +67,6 @@ export default defineComponent({
         <ContactsAddMenu
           v-slot="{ expanded }"
           @create-group="openGroupCreate"
-          @request-friend="askRequest"
-          @open-requests="clearKeyword(); switchTab('requests')"
         >
           <button
             type="button"
@@ -268,27 +266,6 @@ export default defineComponent({
         @toggle-block="toggleBlock"
       />
     </section>
-
-    <AppDialog
-      :open="Boolean(requestTarget)"
-      :title="`添加 ${requestTarget?.displayName ?? ''} 为好友`"
-      confirm-text="发送申请"
-      :busy="requestSubmitting"
-      @cancel="requestTarget = null"
-      @confirm="confirmRequest"
-    >
-      <label class="contacts-page__dialog-field">
-        <span>附言（可选，最多 {{ MESSAGE_MAX_LENGTH }} 字）</span>
-        <textarea
-          v-model="requestMessage"
-          maxlength="100"
-          rows="3"
-          placeholder="介绍一下自己或说明来意"
-          aria-label="好友申请附言"
-        />
-      </label>
-      <p v-if="requestDialogError" class="contacts-page__error" role="alert">{{ requestDialogError }}</p>
-    </AppDialog>
 
     <AppDialog
       :open="Boolean(removingFriend)"

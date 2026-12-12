@@ -98,13 +98,6 @@ export function useInlineSearch() {
     category.value = next
   }
 
-  /** 加好友/自动成为好友后，把最新关系写回当前结果，避免行内按钮停留在旧状态。 */
-  function updateUserRelation(userId: string, relation: 'friend' | 'outgoing'): void {
-    users.value = users.value.map((user) =>
-      user.userId === userId ? { ...user, relation } : user,
-    )
-  }
-
   async function run(text: string): Promise<void> {
     const seq = ++requestSeq
     loading.value = true
@@ -168,6 +161,5 @@ export function useInlineSearch() {
     error,
     clear,
     setCategory,
-    updateUserRelation,
   }
 }

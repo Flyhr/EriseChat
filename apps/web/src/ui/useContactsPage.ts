@@ -34,14 +34,12 @@ interface ContactUser {
   avatarFileId?: string | null
 }
 
-const MESSAGE_MAX_LENGTH = 100
-
 const router = useRouter()
 const conversations = useConversationsStore()
 const presence = usePresenceStore()
 const friends = useFriendsStore()
 
-const tab = ref<ContactsTab>('friends')
+const tab = ref<ContactsTab>(router.currentRoute.value.query.tab === 'requests' ? 'requests' : 'friends')
 
 // 搜索态（内联搜索：联系人 + 聊天信息；陌生人单独分类，默认不展示）
 const {
@@ -56,7 +54,6 @@ const {
   messageMatches,
   clear: clearSearch,
   setCategory: setSearchCategory,
-  updateUserRelation,
 } = useInlineSearch()
 
 // 选中与操作态
@@ -77,12 +74,6 @@ const removingFriendBusy = ref(false)
 // 申请处理
 const requestBusyId = ref('')
 const requestError = ref('')
-
-// 加好友弹窗
-const requestTarget = ref<ContactUser | null>(null)
-const requestMessage = ref('')
-const requestSubmitting = ref(false)
-const requestDialogError = ref('')
 
 const incomingCount = computed(() => friends.incomingCount)
 
@@ -208,31 +199,10 @@ async function selectSearchMessage(message: Message): Promise<void> {
 // ---------------------------------------------------------------------------
 
 function askRequest(user: ContactUser): void {
-  requestTarget.value = user
-  requestMessage.value = ''
-  requestDialogError.value = ''
-}
-
-async function confirmRequest(): Promise<void> {
-  const target = requestTarget.value
-  if (!target) return
-  const message = requestMessage.value.trim()
-  if (message.length > MESSAGE_MAX_LENGTH) {
-    requestDialogError.value = `附言不能超过 ${MESSAGE_MAX_LENGTH} 个字符`
-    return
-  }
-
-  requestSubmitting.value = true
-  requestDialogError.value = ''
-  try {
-    const result = await friends.sendRequest(target.userId, message || undefined)
-    updateUserRelation(target.userId, result.autoAccepted ? 'friend' : 'outgoing')
-    requestTarget.value = null
-  } catch (error) {
-    requestDialogError.value = friendlyError(error)
-  } finally {
-    requestSubmitting.value = false
-  }
+  void router.push({
+    name: 'add-friend',
+    state: { friendId: user.userId, friendName: user.displayName, friendAvatar: user.avatarFileId ?? null },
+  })
 }
 
 async function acceptRequest(request: FriendRequest): Promise<void> {
@@ -373,7 +343,6 @@ void ensureBlocksLoaded()
 void conversations.load().catch(() => undefined)
 
   return {
-  MESSAGE_MAX_LENGTH,
   router,
   conversations,
   presence,
@@ -390,10 +359,6 @@ void conversations.load().catch(() => undefined)
   removingFriendBusy,
   requestBusyId,
   requestError,
-  requestTarget,
-  requestMessage,
-  requestSubmitting,
-  requestDialogError,
   incomingCount,
   selectedFriend,
   selectedPresence,
@@ -412,7 +377,6 @@ void conversations.load().catch(() => undefined)
   requestSearchFriend,
   selectSearchMessage,
   askRequest,
-  confirmRequest,
   acceptRequest,
   rejectRequest,
   cancelRequest,
@@ -434,6 +398,5 @@ void conversations.load().catch(() => undefined)
   messageMatches,
   clearSearch,
   setSearchCategory,
-  updateUserRelation
   }
 }

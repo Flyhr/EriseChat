@@ -40,14 +40,12 @@ interface ContactUser {
   avatarFileId?: string | null
 }
 
-const MESSAGE_MAX_LENGTH = 100
-
 const router = useRouter()
 const conversations = useConversationsStore()
 const presence = usePresenceStore()
 const friends = useFriendsStore()
 
-const tab = ref<ContactsTab>('friends')
+const tab = ref<ContactsTab>(router.currentRoute.value.query.tab === 'requests' ? 'requests' : 'friends')
 
 // 搜索态（内联搜索：联系人 + 聊天信息；陌生人单独分类，默认不展示）
 const {
@@ -62,7 +60,6 @@ const {
   messageMatches,
   clear: clearSearch,
   setCategory: setSearchCategory,
-  updateUserRelation,
 } = useInlineSearch()
 
 // 选中与操作态
@@ -83,12 +80,6 @@ const removingFriendBusy = ref(false)
 // 申请处理
 const requestBusyId = ref('')
 const requestError = ref('')
-
-// 加好友弹窗
-const requestTarget = ref<ContactUser | null>(null)
-const requestMessage = ref('')
-const requestSubmitting = ref(false)
-const requestDialogError = ref('')
 
 const incomingCount = computed(() => friends.incomingCount)
 
@@ -214,31 +205,10 @@ async function selectSearchMessage(message: Message): Promise<void> {
 // ---------------------------------------------------------------------------
 
 function askRequest(user: ContactUser): void {
-  requestTarget.value = user
-  requestMessage.value = ''
-  requestDialogError.value = ''
-}
-
-async function confirmRequest(): Promise<void> {
-  const target = requestTarget.value
-  if (!target) return
-  const message = requestMessage.value.trim()
-  if (message.length > MESSAGE_MAX_LENGTH) {
-    requestDialogError.value = `附言不能超过 ${MESSAGE_MAX_LENGTH} 个字符`
-    return
-  }
-
-  requestSubmitting.value = true
-  requestDialogError.value = ''
-  try {
-    const result = await friends.sendRequest(target.userId, message || undefined)
-    updateUserRelation(target.userId, result.autoAccepted ? 'friend' : 'outgoing')
-    requestTarget.value = null
-  } catch (error) {
-    requestDialogError.value = friendlyError(error)
-  } finally {
-    requestSubmitting.value = false
-  }
+  void router.push({
+    name: 'add-friend',
+    state: { friendId: user.userId, friendName: user.displayName, friendAvatar: user.avatarFileId ?? null },
+  })
 }
 
 async function acceptRequest(request: FriendRequest): Promise<void> {
@@ -394,8 +364,6 @@ void conversations.load().catch(() => undefined)
         <ContactsAddMenu
           v-slot="{ expanded }"
           @create-group="newGroupOpen = true"
-          @request-friend="askRequest"
-          @open-requests="clearKeyword(); switchTab('requests')"
         >
           <button
             type="button"
@@ -594,27 +562,6 @@ void conversations.load().catch(() => undefined)
     </section>
 
     <NewGroupDialog :open="newGroupOpen" @close="newGroupOpen = false" @created="onGroupCreated" />
-
-    <AppDialog
-      :open="Boolean(requestTarget)"
-      :title="`添加 ${requestTarget?.displayName ?? ''} 为好友`"
-      confirm-text="发送申请"
-      :busy="requestSubmitting"
-      @cancel="requestTarget = null"
-      @confirm="confirmRequest"
-    >
-      <label class="contacts-page__dialog-field">
-        <span>附言（可选，最多 {{ MESSAGE_MAX_LENGTH }} 字）</span>
-        <textarea
-          v-model="requestMessage"
-          maxlength="100"
-          rows="3"
-          placeholder="介绍一下自己或说明来意"
-          aria-label="好友申请附言"
-        />
-      </label>
-      <p v-if="requestDialogError" class="contacts-page__error" role="alert">{{ requestDialogError }}</p>
-    </AppDialog>
 
     <AppDialog
       :open="Boolean(removingFriend)"
@@ -891,32 +838,6 @@ void conversations.load().catch(() => undefined)
 .contacts-page__request-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
-}
-
-.contacts-page__dialog-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ec-space-1);
-  color: var(--ec-text-secondary);
-  font-size: var(--ec-font-size-secondary);
-}
-
-.contacts-page__dialog-field textarea {
-  width: 100%;
-  padding: var(--ec-space-2) var(--ec-space-3);
-  border: 1px solid var(--ec-border);
-  border-radius: var(--ec-radius-input);
-  background: var(--ec-surface);
-  color: var(--ec-text-primary);
-  font-family: inherit;
-  font-size: var(--ec-font-size-body);
-  resize: vertical;
-}
-
-.contacts-page__dialog-field textarea:focus-visible {
-  border-color: var(--ec-brand-500);
-  outline: none;
-  box-shadow: var(--ec-focus-shadow);
 }
 
 .contacts-page__profile {

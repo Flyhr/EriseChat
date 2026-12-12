@@ -261,32 +261,6 @@
   cursor: not-allowed;
 }
 
-.contacts-page__dialog-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ec-space-1);
-  color: var(--ec-text-secondary);
-  font-size: var(--ec-font-size-secondary);
-}
-
-.contacts-page__dialog-field textarea {
-  width: 100%;
-  padding: var(--ec-space-2) var(--ec-space-3);
-  border: 1px solid var(--ec-border);
-  border-radius: var(--ec-radius-input);
-  background: var(--ec-surface);
-  color: var(--ec-text-primary);
-  font-family: inherit;
-  font-size: var(--ec-font-size-body);
-  resize: vertical;
-}
-
-.contacts-page__dialog-field textarea:focus-visible {
-  border-color: var(--ec-brand-500);
-  outline: none;
-  box-shadow: var(--ec-focus-shadow);
-}
-
 .contacts-page__profile {
   display: flex;
   flex-direction: column;

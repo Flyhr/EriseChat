@@ -41,6 +41,13 @@ export function createClientRouter(pages: ClientPages) {
     { path: '/login', name: 'login', component: pages.login, meta: { layout: 'blank' } },
     { path: '/chat/:conversationId?', name: 'chat', component: pages.chat },
     { path: '/contacts', name: 'contacts', component: pages.contacts },
+    {
+      path: '/contacts/add-friend',
+      name: 'add-friend',
+      component: () => import('../components/AddFriendPage.vue'),
+      meta: { hideBottomNav: true },
+    },
+    { path: '/contacts/join-group', name: 'join-group', component: pages.join, meta: { hideBottomNav: true } },
     { path: '/favorites', name: 'favorites', component: pages.favorites },
     { path: '/settings', name: 'settings', component: pages.settings },
     // 群邀请链接落地页（C1c）：blank 布局，登录后确认加入；未登录时守卫把令牌带进登录页。
@@ -49,11 +56,13 @@ export function createClientRouter(pages: ClientPages) {
     {
       path: '/new-group',
       name: 'new-group',
+      meta: { hideBottomNav: true },
       component: pages.newGroup ?? (() => import('../android/pages/AndroidNewGroup.vue')),
     },
     {
       path: '/favorites/:messageId',
       name: 'favorite-detail',
+      meta: { hideBottomNav: true },
       component: pages.favoriteDetail ?? (() => import('../android/pages/AndroidFavoriteDetail.vue')),
     },
     { path: '/admin', name: 'admin', component: () => import('../pages/Admin.vue') },
