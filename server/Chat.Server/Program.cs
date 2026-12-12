@@ -303,6 +303,8 @@ app.MapSessionEndpoints();
 app.MapFriendEndpoints();
 // 拉黑关系（C1b）：GET /api/blocks、PUT/DELETE /api/blocks/{userId}（幂等）。
 app.MapBlockEndpoints();
+// 通话历史（§3.1）：GET /api/calls 返回本人最近 50 条。
+app.MapCallEndpoints();
 // 群邀请链接（C1c）：创建/列出/撤销、打开预览、兑换加入群聊。
 app.MapInviteLinkEndpoints();
 // 个人收藏（F-38）：GET/POST /api/favorites、DELETE /api/favorites/{messageId}。
