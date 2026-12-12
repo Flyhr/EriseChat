@@ -266,6 +266,16 @@
 - 本轮不动：联系人白卡与 tabs、消息筛选胶囊、收藏分类胶囊、白色底栏、聊天详情顶栏（按用户“这批放在聊天详情顶栏之前”）。
 - 验证：`npm run build:android`、`npm run build`、`npm run build:file` 通过；PKB110 真机 360dp 三页浅色、收藏页深色、390dp 三页浅色与收藏页软键盘截图见 `docs/test/verify-data/android-bg-*.png`（本地保留，不入库）。软键盘弹出时底栏按既有 `keyboardOpen` 逻辑隐藏；三页 computed 背景均透明、搜索均为 44px 且同为 search token。
 
+### Android 聊天详情页顶栏与输入区外壳（2026-12-12）
+
+- 会话页正文与输入条透出布局层渐变背板：`.chat-page--conversation` 与 `.chat-page__chat` 底色置透明；本批只做顶栏与输入区外壳，消息区气泡、头像与日期胶囊留待下一批。
+- 顶栏改为半透明条：`--ec-chrome-surface` + `backdrop-filter: blur(18px) saturate(140%)`，底边 1px `--ec-border-soft`，高度自适应；返回、电话、视频、更多改为 44px 白色圆钮（`--ec-surface` + `--ec-shadow-sm`），标题 17px、副标题 12px。
+- 输入区外层改半透明条底；基础态收成单行：44px 高半透明胶囊（`--ec-search-surface` 白 66% + 1px `--ec-border-soft`）内嵌输入框与附件/表情入口，左麦克风、右发送为 44px 独立圆钮（发送品牌实底、禁用半透明）。附件、回复、录音、上传状态等复杂态回落原卡片布局，功能不变；胶囊最多增高到 65px 后内部滚动。
+- 新增 token `--ec-chrome-surface`（浅色 `rgb(255 255 255 / 42%)`、深色 `rgb(17 27 45 / 62%)`），随主题切换；发送圆钮沿用 `--ec-brand-600`。实现位于 `apps/web/src/styles/pages/android-chat.css` 的 `.chat-page--conversation` 覆盖段（含 `:has()` 基础态判定）与 `apps/web/src/components/SendBox.vue` 新增的稳定类名锚点，Web / Windows 输入区不受影响。
+- 实测（PKB110 真机，360dp / 390dp）：顶栏 61px、输入胶囊 46px、左右圆钮 44px 与安全区贴合；软键盘弹出后输入条浮在 IME 上方（视口 489px）；深色顶栏与输入条呈半透明深底；多行输入、表情面板与回复态回退正常。截图：`docs/test/shots/28-chat-real-light.png`、`29-chat-real-dark.png`、`30-chat-real-390.png`、`31-chat-real-keyboard.png`（本地保留，不入库）。
+- 已知差异：参考图的消息区气泡、时间胶囊、群成员/在线态与输入区图标细节尚未逐项复刻；本批仅对齐顶栏与输入区外壳。
+- 构建：`npm run build:android` / `build` / `build:file` 通过；Android 入口 gzip 99.11 kB、全站 js+css gzip 311.34 kB，均低于阈值。
+
 ### 会话未读角标（2026-11-21）
 
 - 会话行右侧不再用「未读」文字标注手标未读，统一显示未读数量角标：有真实未读时显示真实条数（≥100 显示 99+），已全部已读再手标未读时显示 **1**；取消手标后若仍有真实未读，角标继续显示真实条数，全部已读则角标消失。
