@@ -48,8 +48,8 @@
   font-size: var(--ec-font-size-body);
 }
 
-/* 新建群聊：与搜索同高的圆形按钮，白色表面 + 细描边。 */
-.contacts-page__new-group {
+/* 联系人添加菜单与搜索框同高。 */
+.contacts-page__add {
   width: var(--ec-touch-target);
   height: var(--ec-touch-target);
   border-color: var(--ec-border-soft);

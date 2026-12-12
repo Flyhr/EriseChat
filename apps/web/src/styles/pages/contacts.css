@@ -32,7 +32,7 @@
   max-width: 280px;
 }
 
-.contacts-page__new-group {
+.contacts-page__add {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -48,7 +48,7 @@
   cursor: pointer;
 }
 
-.contacts-page__new-group:focus-visible {
+.contacts-page__add:focus-visible {
   outline: var(--ec-focus-width) solid var(--ec-focus-ring);
   outline-offset: var(--ec-focus-offset);
 }
@@ -314,7 +314,7 @@
 
 /* 悬停效果仅在鼠标精确指针设备生效，触屏不产生粘滞 hover。 */
 @media (hover: hover) and (pointer: fine) {
-  .contacts-page__new-group:hover {
+  .contacts-page__add:hover {
     background: var(--ec-brand-050);
   }
 
@@ -374,7 +374,7 @@
     max-width: none;
   }
 
-  .contacts-page__new-group {
+  .contacts-page__add {
     width: var(--ec-touch-target);
     height: var(--ec-touch-target);
     border-radius: var(--ec-radius-full);

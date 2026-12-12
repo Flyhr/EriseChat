@@ -17,6 +17,7 @@ import SearchInput from '../components/SearchInput.vue'
 import AppIcon from '../components/AppIcon.vue'
 import Avatar from '../components/Avatar.vue'
 import ContactProfile from '../components/ContactProfile.vue'
+import ContactsAddMenu from '../components/ContactsAddMenu.vue'
 import EmptyState from '../components/EmptyState.vue'
 import InlineSearchResults from '../components/InlineSearchResults.vue'
 import NewGroupDialog from '../components/NewGroupDialog.vue'
@@ -390,15 +391,23 @@ void conversations.load().catch(() => undefined)
           :maxlength="64"
           @escape="clearKeyword"
         />
-        <button
-          type="button"
-          class="contacts-page__new-group"
-          aria-label="新建群聊"
-          title="新建群聊"
-          @click="newGroupOpen = true"
+        <ContactsAddMenu
+          v-slot="{ expanded }"
+          @create-group="newGroupOpen = true"
+          @request-friend="askRequest"
+          @open-requests="clearKeyword(); switchTab('requests')"
         >
-          <AppIcon name="plus" :size="18" />
-        </button>
+          <button
+            type="button"
+            class="contacts-page__add"
+            aria-label="添加"
+            title="添加"
+            aria-haspopup="menu"
+            :aria-expanded="expanded"
+          >
+            <AppIcon name="plus" :size="18" />
+          </button>
+        </ContactsAddMenu>
       </header>
 
       <div
@@ -655,7 +664,7 @@ void conversations.load().catch(() => undefined)
   max-width: 280px;
 }
 
-.contacts-page__new-group {
+.contacts-page__add {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -671,7 +680,7 @@ void conversations.load().catch(() => undefined)
   cursor: pointer;
 }
 
-.contacts-page__new-group:focus-visible {
+.contacts-page__add:focus-visible {
   outline: var(--ec-focus-width) solid var(--ec-focus-ring);
   outline-offset: var(--ec-focus-offset);
 }
@@ -937,7 +946,7 @@ void conversations.load().catch(() => undefined)
 
 /* 悬停效果仅在鼠标精确指针设备生效，触屏不产生粘滞 hover。 */
 @media (hover: hover) and (pointer: fine) {
-  .contacts-page__new-group:hover {
+  .contacts-page__add:hover {
     background: var(--ec-brand-050);
   }
 
@@ -997,7 +1006,7 @@ void conversations.load().catch(() => undefined)
     max-width: none;
   }
 
-  .contacts-page__new-group {
+  .contacts-page__add {
     width: var(--ec-touch-target);
     height: var(--ec-touch-target);
     border-radius: var(--ec-radius-full);

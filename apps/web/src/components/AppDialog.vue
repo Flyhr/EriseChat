@@ -62,7 +62,7 @@ watch(
       previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
       document.addEventListener('keydown', onKeydown)
       await nextTick()
-      panel.value?.querySelector<HTMLElement>('.ec-dialog__actions button:not([disabled])')?.focus()
+      panel.value?.querySelector<HTMLElement>('[autofocus], .ec-dialog__actions button:not([disabled])')?.focus()
     } else {
       document.removeEventListener('keydown', onKeydown)
       previousFocus?.focus?.()

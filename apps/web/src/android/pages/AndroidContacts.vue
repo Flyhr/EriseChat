@@ -14,6 +14,7 @@ import SearchInput from '../../components/SearchInput.vue'
 import AppIcon from '../../components/AppIcon.vue'
 import Avatar from '../../components/Avatar.vue'
 import ContactProfile from '../../components/ContactProfile.vue'
+import ContactsAddMenu from '../../components/ContactsAddMenu.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import InlineSearchResults from '../../components/InlineSearchResults.vue'
 import PresenceDot from '../../components/PresenceDot.vue'
@@ -26,6 +27,7 @@ export default defineComponent({
     AppIcon,
     Avatar,
     ContactProfile,
+    ContactsAddMenu,
     EmptyState,
     InlineSearchResults,
     PresenceDot,
@@ -62,15 +64,23 @@ export default defineComponent({
           leading-icon
           @escape="clearKeyword"
         />
-        <button
-          type="button"
-          class="contacts-page__new-group"
-          aria-label="新建群聊"
-          title="新建群聊"
-          @click="openGroupCreate"
+        <ContactsAddMenu
+          v-slot="{ expanded }"
+          @create-group="openGroupCreate"
+          @request-friend="askRequest"
+          @open-requests="clearKeyword(); switchTab('requests')"
         >
-          <AppIcon name="plus" :size="18" />
-        </button>
+          <button
+            type="button"
+            class="contacts-page__add"
+            aria-label="添加"
+            title="添加"
+            aria-haspopup="menu"
+            :aria-expanded="expanded"
+          >
+            <AppIcon name="plus" :size="18" />
+          </button>
+        </ContactsAddMenu>
       </header>
 
       <div
