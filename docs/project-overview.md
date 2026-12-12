@@ -212,11 +212,12 @@ EriseChat/
 │   │       ├── pages/
 │   │       │   ├── Login.vue               # 登录/注册（含服务器地址配置）
 │   │       │   ├── Chat.vue                # Web / Windows 聊天布局，与 AndroidChat.vue 共用 ui/useChatPage.ts
-│   │       │   ├── Contacts.vue            # 联系人 / 建群
+│   │       │   ├── Contacts.vue            # Web / Windows 联系人页
 │   │       │   ├── Settings.vue            # 我的 / 设置
 │   │       │   ├── Admin.vue               # 管理页（admin 角色可见）
 │   │       │   └── Download.vue            # 下载页（PWA 场景；安装包走服务端 /download）
 │   │       ├── components/
+│   │       │   ├── ContactsAddMenu.vue     # 三端联系人加号菜单、邀请链接输入与好友搜索
 │   │       │   ├── ConversationItem.vue
 │   │       │   ├── MessageList.vue
 │   │       │   ├── MessageBubble.vue
