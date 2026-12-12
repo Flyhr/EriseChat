@@ -133,8 +133,11 @@ async function syncAndroidBackgroundNotifications(): Promise<void> {
   const config = backgroundNotifyConfig()
   if (settings.androidBackgroundNotificationsEnabled && config) {
     const result = await startBackgroundNotifications(config)
-    if (!result.started && result.permission !== false) {
+    if (!result.started) {
       // 系统通知/渠道被关闭等导致未启动：偏好回到关闭，避免设置页误显示为正在接收。
+      if (result.permission === false || result.reason === 'channel_disabled' || result.reason === 'notifications_disabled') {
+        await stopBackgroundNotifications()
+      }
       settings.setAndroidBackgroundNotificationsEnabled(false)
     }
   } else {

@@ -65,7 +65,7 @@ export function mountClient(layout: Component, pages: ClientPages): void {
   // 被踢下线（4001）/认证类致命关闭（4002）：清会话回登录页并提示（protocol.md §1、M3-00）。
   chatWs.on('fatalClose', ({ code }) => {
     cleanupSession()
-    const notice = code === 4001 ? '账号已在其他设备登录，请重新登录' : '登录已失效，请重新登录'
+    const notice = code === 4001 ? '账号连接数已达上限，请重新登录' : '登录已失效，请重新登录'
     if (router.currentRoute.value.name !== 'login') {
       void router.replace({ name: 'login', query: { notice } })
     }

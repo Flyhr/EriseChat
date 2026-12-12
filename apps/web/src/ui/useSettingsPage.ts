@@ -181,6 +181,14 @@ const backgroundStatusText = computed(() => {
   if (backgroundStatusUnknown.value) return '状态未知，请重试'
   const status = backgroundStatus.value
   if (status?.running) return status.connected ? '正在接收新消息' : '正在连接'
+  switch (status?.stopReason) {
+    case 'foreground_service_timeout': return '后台时限已到，请重新开启'
+    case 'kicked': return '连接数已达上限，请检查登录设备'
+    case 'auth_failed':
+    case 'auth_closed': return '登录已失效，请重新登录'
+    case 'protocol_mismatch': return '版本不兼容，请检查更新'
+    case 'foreground_start_failed': return '后台服务启动失败，请重新开启'
+  }
   if (backgroundStopped.value) return '后台消息提醒已停止'
   return settings.androidBackgroundNotificationsEnabled ? '正在连接' : '后台消息提醒已关闭'
 })

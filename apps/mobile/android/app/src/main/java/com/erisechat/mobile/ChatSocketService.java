@@ -528,14 +528,8 @@ public class ChatSocketService extends Service {
     /** Android 15+ dataSync 前台服务累计时长到上限时由系统回调：断开连接并结束服务。 */
     @Override
     public void onTimeout(int startId, int fgsType) {
-        stopped = true;
-        running = false;
-        lastStopReason = "foreground_service_timeout";
-        closeSocket("foreground_service_timeout");
-        clearRuntimeState();
-        publishState();
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        stopSelf();
+        // 与被踢、认证失效一样，超时后不得因 WebView 重载而重新拉起服务。
+        terminalStop("foreground_service_timeout");
     }
 
     private void createChannels() {
@@ -790,6 +784,12 @@ public class ChatSocketService extends Service {
             case "message.new":
                 handleIncomingMessage(frame.optJSONObject("message"));
                 break;
+            case "read.updated":
+                // 只消费本账号其他连接推进的游标，对方的已读回执不清理我的通知。
+                if (frame.optString("userId", "").equals(userId)) {
+                    clearReadNotification(frame.optString("conversationId", ""), frame.optLong("lastReadSeq", 0L));
+                }
+                break;
             case "message.edited":
                 handleEditedMessage(frame);
                 break;
@@ -999,6 +999,19 @@ public class ChatSocketService extends Service {
         );
     }
 
+    /** 已在其他设备或前台读过的消息不再保留通知，也不补发等待中的提醒。 */
+    private void clearReadNotification(String conversationId, long lastReadSeq) {
+        if (lastReadSeq <= 0) return;
+        JSONObject pending = pendingCandidates.get(conversationId);
+        if (pending != null && pending.optLong("seq", Long.MAX_VALUE) <= lastReadSeq) {
+            pendingCandidates.remove(conversationId);
+        }
+        Long notified = notifiedMessageSeqs.get(conversationId);
+        if (notified != null && notified <= lastReadSeq) {
+            cancelMessageNotification(conversationId);
+        }
+    }
+
     private void cancelMessageNotification(String conversationId) {
         try {
             NotificationManagerCompat.from(this).cancel(
@@ -1174,6 +1187,7 @@ public class ChatSocketService extends Service {
             conversationTitles.put(conversationId, title);
         }
         mutedConversations.put(conversationId, conversation.optBoolean("muted", false));
+        clearReadNotification(conversationId, conversation.optLong("lastReadSeq", 0L));
         JSONArray members = conversation.optJSONArray("members");
         if (members == null) {
             return;

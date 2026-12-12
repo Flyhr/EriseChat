@@ -69,6 +69,14 @@ public class BackgroundNotifyPlugin extends Plugin {
             return;
         }
         if (needsNotificationPermission()) {
+            // 恢复登录态时不打断用户，只有主动开启后台提醒才申请权限。
+            if (!Boolean.TRUE.equals(call.getBoolean("userInitiated", false))) {
+                JSObject result = new JSObject();
+                result.put("started", false);
+                result.put("permission", false);
+                call.resolve(result);
+                return;
+            }
             requestPermissionForAlias("notifications", call, "notificationsPermissionCallback");
             return;
         }
