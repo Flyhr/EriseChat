@@ -217,7 +217,9 @@ EriseChat/
 │   │       │   ├── Admin.vue               # 管理页（admin 角色可见）
 │   │       │   └── Download.vue            # 下载页（PWA 场景；安装包走服务端 /download）
 │   │       ├── components/
-│   │       │   ├── ContactsAddMenu.vue     # 三端联系人加号菜单、邀请链接输入与好友搜索
+│   │       │   ├── ContactsAddMenu.vue     # 三端联系人加号菜单
+│   │       │   ├── ContactActionPage.vue   # 联系人二级页的返回栏、表单区和底部操作
+│   │       │   ├── AddFriendPage.vue       # 用户搜索与好友申请
 │   │       │   ├── ConversationItem.vue
 │   │       │   ├── MessageList.vue
 │   │       │   ├── MessageBubble.vue
