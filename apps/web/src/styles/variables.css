@@ -87,6 +87,8 @@
   /* Android 搜索表面：半透明玻璃底，聚焦时提高不透明度并保留品牌描边。 */
   --ec-search-surface: rgb(255 255 255 / 66%);
   --ec-search-surface-focus: rgb(255 255 255 / 82%);
+  /* Android 会话页顶栏/输入条：叠在渐变背板上的半透明条底。 */
+  --ec-chrome-surface: rgb(255 255 255 / 42%);
   /* U-04 审计：断线横幅与蓝色气泡上的叠加色，原散落在组件里。 */
   --ec-warning-border: #fed7aa;
   --ec-warning-surface: #fff7ed;

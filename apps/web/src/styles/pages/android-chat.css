@@ -230,3 +230,222 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ===== 会话详情页（顶栏与输入区外壳对齐参考图）=====
+   只覆盖 AndroidChat 调用处的共用组件样式；Web / Windows 聊天页不受影响。 */
+
+/* 页面与消息区透出布局层渐变背板，替换原画布与聊天区自带渐变。 */
+.chat-page--conversation {
+  background: transparent;
+}
+
+.chat-page--conversation :deep(.chat-page__chat) {
+  background: transparent;
+}
+
+/* 顶栏：去实色白条，改为半透明条底 + 圆形浮钮。 */
+.chat-page--conversation :deep(.ec-chat-header) {
+  height: auto;
+  gap: var(--ec-space-2);
+  padding: var(--ec-space-2) var(--ec-space-3);
+  border-bottom: 1px solid var(--ec-border-soft);
+  background: var(--ec-chrome-surface);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+.chat-page--conversation :deep(.ec-chat-header__back) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--ec-touch-target);
+  height: var(--ec-touch-target);
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-surface);
+  color: var(--ec-text-primary);
+  box-shadow: var(--ec-shadow-sm);
+}
+
+.chat-page--conversation :deep(.ec-chat-header__actions) {
+  gap: 6px;
+}
+
+.chat-page--conversation :deep(.ec-chat-header__action) {
+  width: var(--ec-touch-target);
+  height: var(--ec-touch-target);
+  min-width: var(--ec-touch-target);
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-surface);
+  color: var(--ec-text-primary);
+  box-shadow: var(--ec-shadow-sm);
+}
+
+.chat-page--conversation :deep(.ec-chat-header__title) {
+  font-size: var(--ec-font-size-mobile-header);
+}
+
+/* 输入区：半透明条底。基础输入态收成单行胶囊并浮出左右圆钮；
+   带附件、回复、录音、上传状态等块时回退原卡片布局，避免块内容被胶囊挤压。 */
+.chat-page--conversation :deep(.send-box) {
+  position: relative;
+  padding: var(--ec-space-2) var(--ec-space-3)
+    calc(var(--ec-space-2) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ec-border-soft);
+  background: var(--ec-chrome-surface);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+.chat-page--conversation
+  :deep(
+    .send-box__field:not(
+        :has(
+          .send-box__pending,
+          .send-box__uploads,
+          .send-box__reply,
+          .send-box__recording,
+          .send-box__voice-preview,
+          .send-box__status
+        )
+      )
+  ) {
+  /* 让左右浮钮相对 .send-box 定位，而不是相对胶囊定位。 */
+  position: static;
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  min-height: var(--ec-touch-target);
+  /* 为左右 44px 圆钮留出位置：12 页边距 + 44 钮 + 8 间距。 */
+  margin-inline: 52px;
+  padding: 0 var(--ec-space-1) 0 var(--ec-space-3);
+  border: 1px solid var(--ec-border-soft);
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-search-surface);
+  box-shadow: var(--ec-shadow-sm);
+}
+
+.chat-page--conversation
+  :deep(
+    .send-box__field:not(
+        :has(
+          .send-box__pending,
+          .send-box__uploads,
+          .send-box__reply,
+          .send-box__recording,
+          .send-box__voice-preview,
+          .send-box__status
+        )
+      )
+  )
+  .send-box__input {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  padding-block: 0;
+  font-size: var(--ec-font-size-body);
+}
+
+.chat-page--conversation
+  :deep(
+    .send-box__field:not(
+        :has(
+          .send-box__pending,
+          .send-box__uploads,
+          .send-box__reply,
+          .send-box__recording,
+          .send-box__voice-preview,
+          .send-box__status
+        )
+      )
+  )
+  .send-box__toolbar {
+  flex: none;
+  gap: 0;
+  min-height: auto;
+  height: var(--ec-touch-target);
+  margin-left: auto;
+  padding-top: 0;
+}
+
+.chat-page--conversation
+  :deep(
+    .send-box__field:not(
+        :has(
+          .send-box__pending,
+          .send-box__uploads,
+          .send-box__reply,
+          .send-box__recording,
+          .send-box__voice-preview,
+          .send-box__status
+        )
+      )
+  )
+  .send-box__spacer,
+.chat-page--conversation
+  :deep(
+    .send-box__field:not(
+        :has(
+          .send-box__pending,
+          .send-box__uploads,
+          .send-box__reply,
+          .send-box__recording,
+          .send-box__voice-preview,
+          .send-box__status
+        )
+      )
+  )
+  .send-box__counter {
+  display: none;
+}
+
+/* 语音钮浮到胶囊左侧。 */
+.chat-page--conversation
+  :deep(
+    .send-box__field:not(
+        :has(
+          .send-box__pending,
+          .send-box__uploads,
+          .send-box__reply,
+          .send-box__recording,
+          .send-box__voice-preview,
+          .send-box__status
+        )
+      )
+  )
+  .send-box__icon--mic {
+  position: absolute;
+  bottom: calc(var(--ec-space-2) + env(safe-area-inset-bottom));
+  left: var(--ec-space-3);
+  width: var(--ec-touch-target);
+  height: var(--ec-touch-target);
+  border: 1px solid var(--ec-border-soft);
+  border-radius: var(--ec-radius-full);
+  background: var(--ec-surface);
+  color: var(--ec-text-primary);
+  box-shadow: var(--ec-shadow-sm);
+}
+
+/* 发送钮浮到胶囊右侧。 */
+.chat-page--conversation
+  :deep(
+    .send-box__field:not(
+        :has(
+          .send-box__pending,
+          .send-box__uploads,
+          .send-box__reply,
+          .send-box__recording,
+          .send-box__voice-preview,
+          .send-box__status
+        )
+      )
+  )
+  .send-box__send--icon {
+  position: absolute;
+  right: var(--ec-space-3);
+  bottom: calc(var(--ec-space-2) + env(safe-area-inset-bottom));
+  width: var(--ec-touch-target);
+  height: var(--ec-touch-target);
+  margin-left: 0;
+  border-radius: var(--ec-radius-full);
+  box-shadow: var(--ec-shadow-sm);
+}
+

@@ -866,7 +866,7 @@ function onInput(): void {
         </button>
         <button
           v-if="voiceSupported"
-          class="send-box__icon"
+          class="send-box__icon send-box__icon--mic"
           type="button"
           title="录制语音消息"
           aria-label="录制语音消息"
