@@ -435,6 +435,14 @@ public sealed class WebSocketConnectionHandler
                         await SendReadUpdatedSafeAsync(peer, frame);
                     }
                 }
+
+                // 部分已读可能跨过本人发送的消息，仅向本人各端刷新准确的剩余未读数。
+                if (result.Partial)
+                {
+                    var conversations = scope.ServiceProvider.GetRequiredService<ConversationService>();
+                    var notifier = scope.ServiceProvider.GetRequiredService<ConversationRealtimeNotifier>();
+                    await notifier.PushMessageUpdatedAsync(conversations, request.ConversationId, new[] { connection.UserId });
+                }
             }
 
             _logger.LogInformation(

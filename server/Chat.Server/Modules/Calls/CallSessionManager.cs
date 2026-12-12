@@ -549,7 +549,10 @@ public sealed class CallSessionManager
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        notifier.PushNewMessage(ConversationService.ToProtocolMessage(entity), new[] { session.CallerId, session.CalleeId });
+        var members = new[] { session.CallerId, session.CalleeId };
+        notifier.PushNewMessage(ConversationService.ToProtocolMessage(entity), members);
+        var conversations = scope.ServiceProvider.GetRequiredService<ConversationService>();
+        await notifier.PushMessageUpdatedAsync(conversations, conversation.Id, members);
     }
 
     private static string BuildTimelineText(CallSession session, long endedAt)

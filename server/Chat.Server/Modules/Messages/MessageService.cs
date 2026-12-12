@@ -144,7 +144,7 @@ public sealed class MessageService
         CancellationToken cancellationToken)
     {
         var conversationId = ValidateId(request.ConversationId, "conversationId");
-        var clientMsgId = ValidateId(request.ClientMsgId, "clientMsgId");
+        var clientMsgId = ValidateClientMessageId(request.ClientMsgId);
         // M3-03：image/file 需校验文件存在且属于发送者；content 的 name/size/mime 以 files 记录为准。
         var normalized = await NormalizeContentAsync(request, senderId, cancellationToken);
         var replyTo = string.IsNullOrWhiteSpace(request.ReplyTo) ? null : ValidateId(request.ReplyTo, "replyTo");
@@ -406,7 +406,7 @@ public sealed class MessageService
     {
         var messageIdValue = ValidateId(messageId, "messageId");
         var targetId = ValidateId(targetConversationId, "targetConversationId");
-        var clientId = ValidateId(clientMsgId, "clientMsgId");
+        var clientId = ValidateClientMessageId(clientMsgId);
 
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         // F-40：成员资格、撤回状态、附件可用性校验与 seq 分配/插入必须在同一事务内完成。
@@ -1403,6 +1403,17 @@ public sealed class MessageService
             default:
                 throw ApiException.ValidationFailed("不支持的 msgType");
         }
+    }
+
+    private static string ValidateClientMessageId(string? value)
+    {
+        var id = ValidateId(value, "clientMsgId");
+        // 仅服务端生成通话记录，防止普通文本伪装成可回拨的记录。
+        if (id.StartsWith("call-", StringComparison.Ordinal) && Guid.TryParseExact(id.AsSpan(5), "N", out _))
+        {
+            throw ApiException.ValidationFailed("clientMsgId 不能使用通话记录编号");
+        }
+        return id;
     }
 
     private static string ValidateId(string? value, string fieldName)

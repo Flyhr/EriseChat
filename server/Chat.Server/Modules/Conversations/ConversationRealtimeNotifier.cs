@@ -20,6 +20,25 @@ public sealed class ConversationRealtimeNotifier
         _logger = logger;
     }
 
+    /// <summary>已落库的普通消息、转发和通话记录只为在线成员刷新会话快照；推送失败不影响发送结果。</summary>
+    public async Task PushMessageUpdatedAsync(
+        ConversationService conversations,
+        string conversationId,
+        IReadOnlyList<string> memberUserIds)
+    {
+        var online = memberUserIds.Where(userId => _connections.GetConnections(userId).Count > 0).ToArray();
+        if (online.Length == 0) return;
+        try
+        {
+            var snapshots = await conversations.BuildPerRecipientAsync(conversationId, online, CancellationToken.None);
+            PushUpdatedPerRecipient(snapshots);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "消息已落库，刷新会话 {ConversationId} 快照失败", conversationId);
+        }
+    }
+
     /// <summary>
     /// 按收件人视角推送 conv.updated（F-14 群资料/成员变更）：每个成员收到的 Conversation 只反映自己的
     /// pinned / muted / lastReadSeq / unread，禁止把同一份会话广播给所有成员。不阻塞调用方。
@@ -49,12 +68,13 @@ public sealed class ConversationRealtimeNotifier
     }
 
     /// <summary>
-    /// 向指定成员的在线连接广播 message.new（REST 场景含发送者本人；广播不带 clientMsgId，
-    /// 客户端按 messageId 去重）。不阻塞调用方。
+    /// 广播系统消息和通话记录。保留服务端生成的通话编号，确保实时记录和历史记录展示一致。
     /// </summary>
     public void PushNewMessage(Message message, IReadOnlyList<string> memberUserIds)
     {
-        var frame = new MessageNewFrame(message with { ClientMsgId = null });
+        var frame = new MessageNewFrame(message.ClientMsgId?.StartsWith("call-", StringComparison.Ordinal) == true
+            ? message
+            : message with { ClientMsgId = null });
         var pushed = 0;
         foreach (var userId in memberUserIds.Distinct(StringComparer.Ordinal))
         {

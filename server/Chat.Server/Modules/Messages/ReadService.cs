@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Chat.Server.Modules.Messages;
 
 /// <summary>已读上报结果：更新后的已读游标 + 单聊对方用户 ID（群聊为 null，不广播）+ 游标是否实际推进。</summary>
-public sealed record ReadUpdateResult(long LastReadSeq, string? OtherUserId, bool Changed);
+public sealed record ReadUpdateResult(long LastReadSeq, string? OtherUserId, bool Changed, bool Partial);
 
 /// <summary>
 /// 已读业务（M3-05，protocol/protocol.md §4.6）：校验成员与游标范围，按
@@ -41,11 +41,16 @@ public sealed class ReadService
             .FirstOrDefaultAsync(item => item.Id == conversationId, cancellationToken)
             ?? throw new ApiException(ErrorCodes.NotFound, "会话不存在", StatusCodes.Status404NotFound);
 
-        var members = await _db.ConversationMembers
-            .Where(item => item.ConversationId == conversationId)
-            .ToListAsync(cancellationToken);
-
-        var mine = members.FirstOrDefault(item => string.Equals(item.UserId, userId, StringComparison.Ordinal))
+        var members = _db.ConversationMembers.Where(item => item.ConversationId == conversationId);
+        var mine = members.Where(item => item.UserId == userId);
+        var membership = await mine.Select(item => new
+            {
+                item.LastReadSeq,
+                OtherUserId = conversation.Type == ConversationType.Direct
+                    ? members.Where(other => other.UserId != userId).Select(other => other.UserId).FirstOrDefault()
+                    : null,
+            })
+            .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ApiException(ErrorCodes.NotMember, "不是该会话成员", StatusCodes.Status403Forbidden);
 
         if (lastReadSeq < 0 || lastReadSeq > conversation.LastSeq)
@@ -53,19 +58,17 @@ public sealed class ReadService
             throw ApiException.ValidationFailed($"lastReadSeq 必须在 0~{conversation.LastSeq} 之间");
         }
 
-        var previousSeq = mine.LastReadSeq;
+        var previousSeq = membership.LastReadSeq;
         var newValue = Math.Max(previousSeq, lastReadSeq);
-        if (newValue > previousSeq)
-        {
-            mine.LastReadSeq = newValue;
-            await _db.SaveChangesAsync(cancellationToken);
-        }
+        // 同账号多端并发上报时，在写入语句中比较游标，较旧的请求不能覆盖新的已读位置。
+        var changed = newValue > previousSeq &&
+            await mine.Where(item => item.LastReadSeq < newValue)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.LastReadSeq, newValue), cancellationToken) > 0;
 
-        var otherUserId = conversation.Type == ConversationType.Direct
-            ? members.FirstOrDefault(item => !string.Equals(item.UserId, userId, StringComparison.Ordinal))?.UserId
-            : null;
+        // 校验和写入之间可能有新消息入库，按写入后的会话位置判断是否需要推送剩余未读数。
+        var partial = changed && await _db.Conversations.AnyAsync(
+            item => item.Id == conversationId && item.LastSeq > newValue, cancellationToken);
 
-        var changed = newValue > previousSeq;
         _logger.LogInformation(
             "已读上报：会话 {ConversationId}，用户 {UserId}，原 {PreviousSeq}，新 {LastReadSeq}，推进 {Changed}",
             conversationId,
@@ -74,6 +77,6 @@ public sealed class ReadService
             newValue,
             changed);
 
-        return new ReadUpdateResult(newValue, otherUserId, changed);
+        return new ReadUpdateResult(newValue, membership.OtherUserId, changed, partial);
     }
 }

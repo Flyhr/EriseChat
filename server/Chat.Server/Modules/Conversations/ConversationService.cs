@@ -537,11 +537,17 @@ public sealed class ConversationService
             systemContent.Event,
             currentUserId);
 
-        var updated = (await BuildAsync(new[] { conversation }, currentUserId, cancellationToken))[0];
         var remainingMemberIds = members
             .Where(member => !string.Equals(member.UserId, normalizedTargetId, StringComparison.Ordinal))
             .Select(member => member.UserId)
             .ToList();
+        // 本人退群后不再有自己的成员行。仅用剩余成员视角组装公共信息，不带出其个人设置或阅读状态。
+        var snapshotUserId = isSelf ? remainingMemberIds[0] : currentUserId;
+        var updated = (await BuildAsync(new[] { conversation }, snapshotUserId, cancellationToken))[0];
+        if (isSelf)
+        {
+            updated = updated with { LastReadSeq = 0, Pinned = false, Muted = false, MarkedUnread = false, Unread = 0 };
+        }
         return new GroupMutationResult(updated, remainingMemberIds, systemMessage, RemovedUserId: normalizedTargetId);
     }
 
@@ -979,14 +985,8 @@ public sealed class ConversationService
         IReadOnlyList<string> memberUserIds,
         CancellationToken cancellationToken)
     {
-        var result = new Dictionary<string, Conversation>(StringComparer.Ordinal);
-        foreach (var memberUserId in memberUserIds)
-        {
-            var built = await BuildAsync(new[] { conversation }, memberUserId, cancellationToken);
-            result[memberUserId] = built[0];
-        }
-
-        return result;
+        var snapshots = await BuildSnapshotsAsync(new[] { conversation }, memberUserIds, cancellationToken);
+        return snapshots.ToDictionary(row => row.UserId, row => row.Snapshot, StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -1043,9 +1043,22 @@ public sealed class ConversationService
         string currentUserId,
         CancellationToken cancellationToken)
     {
-        if (conversations.Count == 0)
+        var snapshots = await BuildSnapshotsAsync(conversations, new[] { currentUserId }, cancellationToken);
+        return snapshots.Select(row => row.Snapshot)
+            .OrderByDescending(conversation => conversation.LastMessage?.CreatedAt ?? conversation.CreatedAt)
+            .ToList();
+    }
+
+    /// <summary>会话列表和按收件人推送共用批量查询，仅为实际收件人计算未读数。</summary>
+    private async Task<List<(string UserId, Conversation Snapshot)>> BuildSnapshotsAsync(
+        IReadOnlyList<ConversationEntity> conversations,
+        IReadOnlyList<string> recipientIds,
+        CancellationToken cancellationToken)
+    {
+        var result = new List<(string UserId, Conversation Snapshot)>();
+        if (conversations.Count == 0 || recipientIds.Count == 0)
         {
-            return Array.Empty<Conversation>();
+            return result;
         }
 
         var conversationIds = conversations.Select(conversation => conversation.Id).ToList();
@@ -1067,6 +1080,12 @@ public sealed class ConversationService
                     member.Pinned,
                     member.Muted,
                     member.MarkedUnread,
+                    Unread = recipientIds.Contains(member.UserId)
+                        ? _db.Messages.LongCount(message =>
+                            message.ConversationId == member.ConversationId &&
+                            message.Seq > member.LastReadSeq &&
+                            message.SenderId != member.UserId)
+                        : 0L,
                 })
             .ToListAsync(cancellationToken);
 
@@ -1110,32 +1129,13 @@ public sealed class ConversationService
             }
         }
 
-        // F-26：未读数只统计他人发送且 seq 大于我的 lastReadSeq 的消息（自己发送的消息不计入，
-        // 例如把消息转发到未打开的会话后，自己的未读徽标不会被自己的消息撑起来）。
-        var unreadRows = await (
-                from message in _db.Messages.AsNoTracking()
-                join member in _db.ConversationMembers.AsNoTracking()
-                    on message.ConversationId equals member.ConversationId
-                where conversationIds.Contains(message.ConversationId)
-                      && member.UserId == currentUserId
-                      && message.SenderId != currentUserId
-                      && message.Seq > member.LastReadSeq
-                group message by message.ConversationId
-                into grouped
-                select new { ConversationId = grouped.Key, Count = grouped.Count() })
-            .ToListAsync(cancellationToken);
-
-        var unreadByConversation = unreadRows.ToDictionary(
-            row => row.ConversationId,
-            row => (long)row.Count,
-            StringComparer.Ordinal);
-
-        var result = new List<Conversation>(conversations.Count);
+        var recipients = recipientIds.ToHashSet(StringComparer.Ordinal);
+        var membersByConversation = memberRows.ToLookup(row => row.ConversationId, StringComparer.Ordinal);
         foreach (var conversation in conversations)
         {
             // C1 隐私收敛：会话成员投影不再下发邮箱（陌生人可凭搜索结果里的 userId 直接建单聊）。
-            var members = memberRows
-                .Where(row => string.Equals(row.ConversationId, conversation.Id, StringComparison.Ordinal))
+            var rows = membersByConversation[conversation.Id];
+            var members = rows
                 .Select(row => new ConversationMember(
                     row.UserId,
                     row.DisplayName,
@@ -1144,15 +1144,6 @@ public sealed class ConversationService
                     row.JoinedAt,
                     row.AvatarFileId))
                 .ToList();
-
-            var membership = memberRows
-                .FirstOrDefault(row => string.Equals(row.ConversationId, conversation.Id, StringComparison.Ordinal) &&
-                                       string.Equals(row.UserId, currentUserId, StringComparison.Ordinal));
-            var myLastReadSeq = membership?.LastReadSeq ?? 0L;
-            // F-10：置顶/免打扰是当前用户自己的成员级设置，按收件人填充、不广播。
-            var myPinned = membership?.Pinned ?? false;
-            var myMuted = membership?.Muted ?? false;
-            var myMarkedUnread = membership?.MarkedUnread ?? false;
 
             Message? lastMessage = null;
             if (conversation.LastMessageId is not null &&
@@ -1168,27 +1159,32 @@ public sealed class ConversationService
                 pinnedMessage = pinned;
             }
 
-            result.Add(new Conversation(
-                conversation.Id,
-                conversation.Type,
-                conversation.Title ?? string.Empty,
-                conversation.CreatedAt,
-                conversation.LastSeq,
-                myLastReadSeq,
-                members,
-                lastMessage,
-                myPinned,
-                myMuted,
-                conversation.Announcement,
-                conversation.AvatarFileId,
-                unreadByConversation.GetValueOrDefault(conversation.Id),
-                myMarkedUnread,
-                pinnedMessage));
+            foreach (var membership in rows.Where(row => recipients.Contains(row.UserId)))
+            {
+                var peerReadSeq = conversation.Type == ConversationType.Direct
+                    ? rows.FirstOrDefault(row => row.UserId != membership.UserId)?.LastReadSeq
+                    : null;
+                result.Add((membership.UserId, new Conversation(
+                    conversation.Id,
+                    conversation.Type,
+                    conversation.Title ?? string.Empty,
+                    conversation.CreatedAt,
+                    conversation.LastSeq,
+                    membership.LastReadSeq,
+                    members,
+                    lastMessage,
+                    membership.Pinned,
+                    membership.Muted,
+                    conversation.Announcement,
+                    conversation.AvatarFileId,
+                    membership.Unread,
+                    membership.MarkedUnread,
+                    pinnedMessage,
+                    peerReadSeq)));
+            }
         }
 
-        return result
-            .OrderByDescending(conversation => conversation.LastMessage?.CreatedAt ?? conversation.CreatedAt)
-            .ToList();
+        return result;
     }
 
     /// <summary>

@@ -78,6 +78,7 @@ public sealed class MessageHub
             // 广播给会话内除发送连接外的成员（protocol/protocol.md §4.3：广播可不带 clientMsgId）。
             var broadcast = new MessageNewFrame(message with { ClientMsgId = null });
             var sent = await BroadcastAsync(result.MemberUserIds, sender, broadcast);
+            await _notifier.PushMessageUpdatedAsync(_conversations, message.ConversationId, result.MemberUserIds);
             _logger.LogInformation(
                 "message.new 广播：会话 {ConversationId} seq={Seq} → {ConnectionCount} 条在线连接",
                 message.ConversationId,
@@ -291,6 +292,7 @@ public sealed class MessageHub
     {
         var frame = new MessageNewFrame(message with { ClientMsgId = null });
         var sent = await BroadcastToAllAsync(memberUserIds, frame);
+        await _notifier.PushMessageUpdatedAsync(_conversations, message.ConversationId, memberUserIds);
         _logger.LogInformation(
             "message.new 广播（转发）：会话 {ConversationId} seq={Seq} messageId={MessageId} → {ConnectionCount} 条在线连接",
             message.ConversationId,
