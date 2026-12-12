@@ -32,7 +32,7 @@ export default defineComponent({
 
 <template>
   <main
-    class="settings-page"
+    class="settings-page settings-page--android"
     :class="{ 'settings-page--detail': activeSectionId !== null }"
   >
     <!-- 移动端首页标题栏（桌面隐藏；进入分节详情后由内容头部的返回栏替代） -->
@@ -72,11 +72,10 @@ export default defineComponent({
           <Avatar
             :display-name="auth.user?.displayName ?? ''"
             :avatar-file-id="auth.user?.avatarFileId"
-            :size="48"
+            :size="56"
           />
           <span class="settings-index__account-text">
             <span class="settings-index__account-name">{{ auth.user?.displayName ?? '未登录' }}</span>
-            <span class="settings-index__account-email">{{ auth.user?.email }}</span>
           </span>
           <AppIcon class="settings-index__chevron" name="caretRight" :size="18" />
         </button>
@@ -599,3 +598,4 @@ export default defineComponent({
 </template>
 
 <style scoped src="../../styles/pages/settings.css"></style>
+<style scoped src="../../styles/pages/android-settings.css"></style>

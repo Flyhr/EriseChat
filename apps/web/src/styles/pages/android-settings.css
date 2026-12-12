@@ -1,0 +1,54 @@
+/* Android 设置页：参考 docs/ui/pictures/设置.png，白卡与联系人页保持一致。
+   页面透出布局层渐变背板；移动端首页去掉标题栏，账号卡与分类卡用实底白卡；
+   桌面设置页（Web / Windows）不受影响。 */
+.settings-page.settings-page--android {
+  background: transparent;
+}
+
+@media (max-width: 800px) {
+  .settings-page--android .settings-mobile-bar {
+    display: none;
+  }
+
+  .settings-page--android .settings-index {
+    padding-top: var(--ec-space-3);
+  }
+
+  .settings-page--android .settings-index__account {
+    gap: var(--ec-space-3);
+    padding: var(--ec-space-2) var(--ec-space-4);
+    border: none;
+    border-radius: var(--ec-radius-panel);
+  }
+
+  .settings-page--android .settings-index__account-name {
+    font-size: 18px;
+  }
+
+  .settings-page--android .settings-index__group {
+    border: none;
+    border-radius: var(--ec-radius-panel);
+  }
+
+  .settings-page--android .settings-index__item {
+    min-height: 64px;
+    padding: var(--ec-space-2) var(--ec-space-4);
+  }
+
+  .settings-page--android .settings-index__icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .settings-page--android .settings-index__label {
+    font-size: 17px;
+    font-weight: var(--ec-font-weight-semibold);
+  }
+
+  /* 分节详情：顶部返回栏同样叠在渐变背板上。 */
+  .settings-page--android .settings-content__header {
+    background: var(--ec-chrome-surface);
+    -webkit-backdrop-filter: blur(14px) saturate(120%);
+    backdrop-filter: blur(14px) saturate(120%);
+  }
+}
