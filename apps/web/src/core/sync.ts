@@ -70,9 +70,9 @@ export function buildSyncCursors(
   return cursors
 }
 
-/** 未读数 = 会话最新 seq − 我的已读游标；不单独下发 unread（AGENTS.md §5.6）。 */
-export function unreadCount(lastSeq: number, lastReadSeq: number): number {
-  return Math.max(0, lastSeq - Math.max(0, lastReadSeq))
+/** 只在已读覆盖整个快照时即时清零。部分已读可能包含自己的消息，等待服务端更新计数。 */
+export function unreadCount(unread: number | undefined, lastSeq: number, readSeq: number): number {
+  return readSeq >= lastSeq ? 0 : (unread ?? 0)
 }
 
 /** 单批每个会话的最大条数（协议 §4.4 固定 200 条）。 */

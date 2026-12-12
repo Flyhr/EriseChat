@@ -189,11 +189,13 @@ export interface Conversation {
   createdAt: number
   lastSeq: number
   lastReadSeq: number
+  /** 单聊对方已读游标，群聊或旧服务端省略。 */
+  peerReadSeq?: number
   /** 当前用户是否置顶（F-10：成员级设置，按收件人填充，不广播） */
   pinned?: boolean
   /**
    * 当前用户未读数（F-26）：只统计他人发送且 seq 大于 lastReadSeq 的消息，自己发送的不计入；
-   * 旧服务端不返回该字段时，客户端回退到 lastSeq − lastReadSeq 估算。
+   * 旧服务端未返回计数时不展示数字。
    */
   unread?: number
   /** 当前用户是否免打扰（F-10：成员级设置，按收件人填充，不广播） */

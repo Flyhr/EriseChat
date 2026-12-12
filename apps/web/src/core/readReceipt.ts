@@ -1,5 +1,5 @@
 // 已读回执纯逻辑（M3-09）：
-// 1) 滚动位置驱动的已读推进判定（页面可见 + 停留在底部 + 历史已加载 + 有新进度）；
+// 1) 会话首次打开或贴底后，根据可见性和加载进度判断是否上报；
 // 2) 单聊「已读/未读」状态计算（只展示自己发出的最新一条）。
 // 抽成纯函数便于单测（M3-09 提交 4），不依赖 Vue/DOM。
 import type { Message } from '../types/frames'
@@ -9,6 +9,8 @@ export interface ReadAdvanceContext {
   visible: boolean
   /** 消息列表是否停留在底部（用户已看到最新消息）。 */
   atBottom: boolean
+  /** 首次打开时可在首条未读处确认进入前的消息。 */
+  opening?: boolean
   /** 当前会话历史是否已加载（避免首屏加载前误推进）。 */
   loaded: boolean
   /** 当前打开的会话 ID；为空表示未进入任何会话。 */
@@ -19,9 +21,9 @@ export interface ReadAdvanceContext {
   reportedSeq: number
 }
 
-/** 是否应推进已读游标：可见、贴底、已加载且有新进度时返回 true。 */
+/** 初次进入后，必须回到最新位置才能确认后续消息。 */
 export function shouldAdvanceRead(context: ReadAdvanceContext): boolean {
-  if (!context.visible || !context.atBottom || !context.loaded) return false
+  if (!context.visible || !context.loaded || (!context.opening && !context.atBottom)) return false
   if (context.conversationId === null || context.conversationId.length === 0) return false
   if (!Number.isFinite(context.lastSeq) || context.lastSeq <= 0) return false
   return context.lastSeq > context.reportedSeq
@@ -33,10 +35,9 @@ export type ReadReceiptState = 'read' | 'unread'
 export function readStateOf(
   peerReadSeq: number | null | undefined,
   seq: number,
-): ReadReceiptState {
-  const peer = typeof peerReadSeq === 'number' && Number.isFinite(peerReadSeq) ? peerReadSeq : 0
-  const target = Number.isFinite(seq) ? seq : 0
-  return peer >= target ? 'read' : 'unread'
+): ReadReceiptState | undefined {
+  if (typeof peerReadSeq !== 'number' || !Number.isFinite(peerReadSeq)) return undefined
+  return peerReadSeq >= seq ? 'read' : 'unread'
 }
 
 /** 自己发出的最新一条消息（单聊只在该条展示已读/未读）；无自身消息返回 undefined。 */

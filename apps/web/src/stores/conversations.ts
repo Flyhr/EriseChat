@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, toRaw } from 'vue'
 import { defineStore } from 'pinia'
 import type { Conversation, Message } from '../types/frames'
 import { conversationsApi } from '../api/conversations'
@@ -53,13 +53,10 @@ export const useConversationsStore = defineStore('conversations', () => {
   const loading = ref(false)
   /** 是否已成功从服务端加载过列表（避免重复拉取；强制刷新用 load(true)）。 */
   const loaded = ref(false)
-  /** 本地已读游标：会话未读 = lastSeq − max(本地已读, 服务端 last_read_seq)。 */
+  /** 本地已读游标，用于即时清零与断线补报。 */
   const lastReadSeqByConversation = ref<Record<string, number>>(readStoredReadSeq())
-  /**
-   * 单聊对端已读游标（M3-09）：conversationId → userId → 最大已读 seq，
-   * 来自服务端 read.updated（单聊只推给对方）；登出/切账号/clear 时清空。
-   */
-  const peerReadSeq = ref<Record<string, Record<string, number>>>({})
+  /** 单聊只有一位对端；实时回执可能在首个会话快照之前到达。 */
+  const peerReadSeq = new Map<string, number>()
   /** 最近一次收到 removedConversationIds 的会话（Chat 页据此跳回 /chat 并提示；消费后调用 clearRemovedNotice 清空）。 */
   const lastRemovedConversationId = ref<string | null>(null)
   /** 最近一批被移出/退出的会话 ID（同一帧可能包含多个）。 */
@@ -76,12 +73,29 @@ export const useConversationsStore = defineStore('conversations', () => {
   /** 展示顺序（F-10）：置顶优先，组内按最近消息时间倒序（core/conversationSort 纯函数）。 */
   const sorted = computed(() => sortConversations(items.value))
 
+  /** 较迟返回的 REST 或推送快照不能用旧摘要和未读数覆盖新状态，单聊回执单独取最大值。 */
+  function mergeSnapshot(snapshot: Conversation, current?: Conversation): Conversation {
+    const stale = current && (snapshot.lastSeq < current.lastSeq ||
+      (snapshot.lastSeq === current.lastSeq && snapshot.lastReadSeq < current.lastReadSeq))
+    const conversation = stale ? toRaw(current) : snapshot
+    if (conversation.type !== 'direct') return conversation
+    const id = conversation.conversationId
+    const latest = Math.max(peerReadSeq.get(id) ?? -1, snapshot.peerReadSeq ?? -1)
+    if (latest < 0) return conversation
+    peerReadSeq.set(id, latest)
+    return conversation.peerReadSeq === latest ? conversation : { ...conversation, peerReadSeq: latest }
+  }
+
+  // 列表行与总角标按同一份快照查找，避免每一行都重新遍历整个会话列表。
+  const conversationsById = computed(() => new Map(items.value.map((item) => [item.conversationId, item])))
+
   function upsert(conversations: readonly Conversation[]): void {
     if (conversations.length === 0) return
-    const byId = new Map(items.value.map((item) => [item.conversationId, item]))
-    for (const conversation of conversations) byId.set(conversation.conversationId, conversation)
+    const byId = new Map(conversationsById.value)
+    const updates = conversations.map((item) => mergeSnapshot(item, byId.get(item.conversationId)))
+    for (const conversation of updates) byId.set(conversation.conversationId, conversation)
     items.value = [...byId.values()]
-    persistConversations(conversations)
+    persistConversations(updates)
   }
 
   function markServerSynced(conversations: readonly Conversation[]): void {
@@ -97,7 +111,7 @@ export const useConversationsStore = defineStore('conversations', () => {
   }
 
   function getById(conversationId: string): Conversation | undefined {
-    return items.value.find((item) => item.conversationId === conversationId)
+    return conversationsById.value.get(conversationId)
   }
 
   /**
@@ -127,22 +141,12 @@ export const useConversationsStore = defineStore('conversations', () => {
     if (anyChanged) items.value = nextItems
   }
 
-  /**
-   * 会话未读数：优先用服务端下发的 unread（F-26，只统计他人发送的消息），
-   * 并扣掉本地已读游标领先服务端 lastReadSeq 的部分（打开会话后的即时清零）。
-   * 旧服务端没有 unread 字段时回退到 lastSeq − max(本地已读, lastReadSeq)。
-   */
+  /** 会话未读数以服务端按收件人统计的 unread 为准。 */
   function unreadOf(conversationId: string): number {
     const conversation = getById(conversationId)
     if (!conversation) return 0
     const localRead = lastReadSeqByConversation.value[conversationId] ?? 0
-    const serverRead = conversation.lastReadSeq ?? 0
-    if (typeof conversation.unread === 'number') {
-      const optimisticRead = Math.max(0, localRead - serverRead)
-      return Math.max(0, conversation.unread - optimisticRead)
-    }
-    const readSeq = Math.max(localRead, serverRead)
-    return unreadCount(conversation.lastSeq, readSeq)
+    return unreadCount(conversation.unread, conversation.lastSeq, Math.max(localRead, conversation.lastReadSeq))
   }
 
   /**
@@ -197,7 +201,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     }
   }
 
-  /** 记录对端已读游标（单聊回执展示用）：忽略自己，只增不减。 */
+  /** 分别同步本人其他设备的阅读进度和单聊对方的回执。 */
   function handleReadUpdated(conversationId: string, userId: string, lastReadSeq: number): void {
     if (!conversationId || !userId || !Number.isFinite(lastReadSeq)) return
     // 多端已读（F-22）：本人其他连接推进的已读游标同步到本端，只增不减并持久化（不再上报，避免循环）。
@@ -210,17 +214,20 @@ export const useConversationsStore = defineStore('conversations', () => {
       persistReadSeq(lastReadSeqByConversation.value)
       return
     }
-    const current = peerReadSeq.value[conversationId]?.[userId] ?? 0
-    if (lastReadSeq <= current) return
-    peerReadSeq.value = {
-      ...peerReadSeq.value,
-      [conversationId]: { ...peerReadSeq.value[conversationId], [userId]: lastReadSeq },
+    if (lastReadSeq <= (peerReadSeq.get(conversationId) ?? 0)) return
+    peerReadSeq.set(conversationId, lastReadSeq)
+    const conversation = getById(conversationId)
+    if (conversation?.type === 'direct') {
+      conversation.peerReadSeq = lastReadSeq
+      persistConversations([toRaw(conversation)])
     }
   }
 
-  /** 读取对端已读游标（无记录返回 undefined，展示为「未读」）。 */
+  /** 缺少单聊对方游标时隐藏回执，避免误报未读。 */
   function peerReadSeqOf(conversationId: string, userId: string): number | undefined {
-    return peerReadSeq.value[conversationId]?.[userId]
+    const conversation = getById(conversationId)
+    if (conversation?.type !== 'direct' || userId === useAuthStore().user?.userId) return undefined
+    return conversation.members.some((member) => member.userId === userId) ? conversation.peerReadSeq : undefined
   }
 
   /**
@@ -242,25 +249,16 @@ export const useConversationsStore = defineStore('conversations', () => {
     const index = items.value.findIndex((item) => item.conversationId === conversationId)
     if (index < 0) return
     const current = items.value[index]
-    const nextLastSeq = Math.max(current.lastSeq, message.seq)
-    if (message.seq > current.lastSeq) {
-      const next: Conversation = { ...current, lastSeq: nextLastSeq, lastMessage: message }
-      items.value = [
-        ...items.value.slice(0, index),
-        next,
-        ...items.value.slice(index + 1),
-      ]
-      persistConversations([next])
-      return
+    if (message.seq <= current.lastSeq) return
+    // message.new 先于 conv.updated 时沿用当前显示计数，防止已清零的旧角标短暂重现。
+    const next: Conversation = {
+      ...toRaw(current),
+      unread: unreadOf(conversationId),
+      lastSeq: message.seq,
+      lastMessage: toRaw(message),
     }
-    if (nextLastSeq !== current.lastSeq) {
-      const next: Conversation = { ...current, lastSeq: nextLastSeq }
-      items.value = [
-        ...items.value.slice(0, index),
-        next,
-        ...items.value.slice(index + 1),
-      ]
-    }
+    items.value[index] = next
+    persistConversations([next])
   }
 
   /**
@@ -273,7 +271,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     try {
       const cached = await getConversations()
       if (cached.length > 0 && items.value.length === 0) {
-        items.value = [...cached]
+        items.value = cached.map((item) => mergeSnapshot(item))
       }
     } catch (error) {
       console.warn('[conversations] 读取本地缓存失败', error)
@@ -305,6 +303,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     persistReadSeq(nextReadSeq)
 
     for (const conversationId of removed) {
+      peerReadSeq.delete(conversationId)
       void deleteRecord(STORE_CONVERSATIONS, conversationId).catch(() => {
         // 缓存删除失败不影响主流程（下次全量加载会覆盖）。
       })
@@ -337,10 +336,11 @@ export const useConversationsStore = defineStore('conversations', () => {
     loading.value = true
     try {
       const list = await conversationsApi.list()
-      items.value = [...list]
+      const snapshots = list.map((item) => mergeSnapshot(item, getById(item.conversationId)))
+      items.value = snapshots
       markServerSynced(list)
       loaded.value = true
-      persistConversations(list)
+      persistConversations(snapshots)
     } finally {
       loading.value = false
     }
@@ -370,7 +370,7 @@ export const useConversationsStore = defineStore('conversations', () => {
   function subscribeRealtime(): () => void {
     if (unsubscribeFrame !== null) return unsubscribeFrame
     unsubscribeFrame = chatWs.on('frame', (frame) => {
-      // 单聊已读回执（M3-09）：服务端 read.updated 只推给对方，记录对端已读游标。
+      // 单聊对端回执及本人跨端已读同步。
       if (frame.type === 'read.updated') {
         handleReadUpdated(frame.conversationId, frame.userId, frame.lastReadSeq)
         return
@@ -396,7 +396,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     serverSyncedIds.value = {}
     // 清除本地已读游标（含 localStorage），避免账号切换后沿用上一位用户的已读状态（M3-00）。
     lastReadSeqByConversation.value = {}
-    peerReadSeq.value = {}
+    peerReadSeq.clear()
     lastRemovedConversationId.value = null
     removedConversationIds.value = []
     activeConversationId.value = null
