@@ -45,10 +45,16 @@
     font-weight: var(--ec-font-weight-semibold);
   }
 
-  /* 分节详情：顶部返回栏同样叠在渐变背板上。 */
+  /* 分节详情：顶部返回栏同样叠在渐变背板上，尺寸与其余二级页一致。 */
   .settings-page--android .settings-content__header {
+    gap: var(--ec-space-2);
+    padding: var(--ec-space-2) var(--ec-space-3);
     background: var(--ec-chrome-surface);
     -webkit-backdrop-filter: blur(14px) saturate(120%);
     backdrop-filter: blur(14px) saturate(120%);
+  }
+
+  .settings-page--android .settings-content__back {
+    border: none;
   }
 }

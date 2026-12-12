@@ -245,7 +245,12 @@
   box-sizing: border-box;
   height: 100%;
   min-height: 0;
-  background: var(--ec-bg-canvas);
+  background: transparent;
+}
+
+/* 收藏内容组件在 Web 弹窗里自带画布底色；Android 独立页要透出布局层渐变。 */
+.favorite-detail-page .favorite-detail {
+  background: transparent;
 }
 
 .favorite-detail-page__head {
@@ -253,7 +258,10 @@
   flex: none;
   align-items: center;
   gap: var(--ec-space-2);
-  padding: var(--ec-space-2) var(--ec-space-4) var(--ec-space-1);
+  padding: var(--ec-space-2) var(--ec-space-3);
+  background: var(--ec-chrome-surface);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  backdrop-filter: blur(14px) saturate(120%);
 }
 
 .favorite-detail-page__back {
@@ -264,7 +272,8 @@
   place-items: center;
   border: none;
   border-radius: var(--ec-radius-full);
-  background: transparent;
+  background: var(--ec-surface);
+  box-shadow: var(--ec-shadow-sm);
   color: var(--ec-text-primary);
   cursor: pointer;
 }

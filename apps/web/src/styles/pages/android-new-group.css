@@ -7,7 +7,7 @@
   box-sizing: border-box;
   height: 100%;
   min-height: 0;
-  background: var(--ec-bg-canvas);
+  background: transparent;
 }
 
 .new-group-page__header {
@@ -15,7 +15,10 @@
   flex: none;
   gap: var(--ec-space-2);
   align-items: center;
-  padding: var(--ec-space-2) var(--ec-space-4);
+  padding: var(--ec-space-2) var(--ec-space-3);
+  background: var(--ec-chrome-surface);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  backdrop-filter: blur(14px) saturate(120%);
 }
 
 .new-group-page__back {
@@ -26,7 +29,8 @@
   place-items: center;
   border: none;
   border-radius: var(--ec-radius-full);
-  background: transparent;
+  background: var(--ec-surface);
+  box-shadow: var(--ec-shadow-sm);
   color: var(--ec-text-primary);
   cursor: pointer;
 }

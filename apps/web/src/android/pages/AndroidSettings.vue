@@ -1,5 +1,5 @@
 <script lang="ts">
-import { defineComponent } from 'vue'
+import { defineComponent, onBeforeUnmount, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppDialog from '../../components/AppDialog.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -7,6 +7,7 @@ import Avatar from '../../components/Avatar.vue'
 import SettingsGroup from '../../components/settings/SettingsGroup.vue'
 import SettingsRow from '../../components/settings/SettingsRow.vue'
 import SettingsSwitch from '../../components/settings/SettingsSwitch.vue'
+import { bottomNavHidden } from '../../core/bottomNav'
 import { isDesktopShell } from '../../core/desktop'
 import { isNativeShell } from '../../core/externalLink'
 import { formatLastSeen, formatSessionTime, shortDeviceLabel } from '../../core/sessionFormat'
@@ -25,7 +26,19 @@ export default defineComponent({
     SettingsSwitch,
   },
   setup() {
-    return { ...useSettingsPage(), APP_VERSION, isDesktopShell, isNativeShell, formatLastSeen, formatSessionTime, shortDeviceLabel }
+    const settings = useSettingsPage()
+    // 分节详情按二级页处理：进入后隐藏底栏，返回列表或离开页面时复位。
+    watch(
+      settings.activeSectionId,
+      (id) => {
+        bottomNavHidden.value = id !== null
+      },
+      { immediate: true },
+    )
+    onBeforeUnmount(() => {
+      bottomNavHidden.value = false
+    })
+    return { ...settings, APP_VERSION, isDesktopShell, isNativeShell, formatLastSeen, formatSessionTime, shortDeviceLabel }
   },
 })
 </script>
