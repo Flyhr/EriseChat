@@ -43,9 +43,10 @@
 | 批次 C3 消息表情回应 | `9253332`、`3902c7e`、`ddd0bfc` | 消息操作菜单顶部常用表情行（方向键与 Esc、焦点归还沿用菜单语义）；气泡与媒体卡下方回应条（人数 + 本人选中态，点击切换或取消）；设置 / 移除以服务端返回的权威摘要为准，同一消息提交期间去重、切会话或切账号后丢弃迟到响应；多选模式隐藏回应条，回应条增减按阅读锚点补偿 |
 | 登录页服务器预设下拉 | `2dc48ef`、`72b3fea`、`c6e5f31` | 打包态登录页删除服务器地址输入、保存并检测与清除，改为预设下拉（服务器 / 本机调试 / 设置页切过的当前地址）；选择即生效，浮层展开、点外部与 Esc 收起、焦点归还；触控尺寸 token 提到全局，桌面端下拉恢复 44px |
 | Android 聊天详情页顶栏与输入区 | `a407932`、`808ff66` | 会话页透出渐变背板，顶栏与输入条改半透明条；基础态输入收成单行胶囊 + 左右 44px 圆钮，复杂态回落原卡片；新增 `--ec-chrome-surface`（详见 §5） |
-| Android 消息气泡与日期分组 | 未提交（工作区） | 气泡 18px 圆角、双向外置头像底部对齐、接收侧半透明白 + 发送侧品牌渐变、日期去胶囊；新增 `--ec-bubble-*` 与 `--ec-radius-bubble-android`（详见 §5） |
-| Android 聊天页头像与上下栏调整 | 未提交（工作区） | 顶栏与消息头像统一为 40px，上下栏外层透明，展开的「更多」菜单覆盖消息区 |
-| Android 设置页视觉对齐 | 未提交（工作区） | 设置首页去标题栏、页面承接布局渐变；账号卡与分类卡改联系人页同款白卡（实底、14px 圆角、无描边），去掉分类行副标题；二级页顶栏半透明 + 模糊（详见 §5） |
+| Android 消息气泡与日期分组 | `cae30ad`、`28fb486` | 气泡 18px 圆角、双向外置头像底部对齐、接收侧半透明白 + 发送侧品牌渐变、日期去胶囊；新增 `--ec-bubble-*` 与 `--ec-radius-bubble-android`（详见 §5） |
+| Android 聊天页头像与上下栏调整 | `cae30ad`、`ffbcddc` | 顶栏与消息头像统一为 40px，上下栏外层透明，展开的「更多」菜单覆盖消息区 |
+| Android 设置页视觉对齐 | `91bff0e`、`10fa5ba` | 设置首页去标题栏、页面承接布局渐变；账号卡与分类卡改联系人页同款白卡（实底、14px 圆角、无描边），去掉分类行副标题；二级页顶栏半透明 + 模糊（详见 §5） |
+| Android 聊天详情页已读回执勾 | 未提交（工作区） | 单聊已读回执由「已读 / 未读」文字改为参考图同款勾形图标（13px、未读降透明度），时间仍在气泡内（详见 §5） |
 
 ## 3. 当前 UI 基线
 
@@ -77,7 +78,7 @@
 
 ### 3.5 体积阈值
 
-入口共享 chunk gzip **≤200 KB**、全站 JS+CSS gzip **≤520 KB**（2026-11-12 用户裁决，由原 ≤100 / ≤260 KB 翻倍，为动效基座留出空间；硬规则见 `AGENTS.md` §14.6）。截至 Android 设置页批次（2026-12-12）实测：Web / Electron 入口 **105.74 KB**、全站 js+css **307.04 KB**；Android 入口 **103.08 KB**、全站 **311.88 KB**（均为 `dist/*` 全部 js+css 的 zlib gzip 实测，`dist/file` 与 `dist/web` 一致）。阈值放宽不等于放弃体积纪律：每次引入组件库或新依赖仍须复核并记录 gzip 实测增量。
+入口共享 chunk gzip **≤200 KB**、全站 JS+CSS gzip **≤520 KB**（2026-11-12 用户裁决，由原 ≤100 / ≤260 KB 翻倍，为动效基座留出空间；硬规则见 `AGENTS.md` §14.6）。截至 Android 聊天详情页批次（2026-12-12）实测：Web / Electron 入口 **105.74 KB**、全站 js+css **306.55 KB**；Android 入口 **103.08 KB**、全站 **311.38 KB**（均为 `dist/*` 全部 js+css 的 zlib gzip 实测，`dist/file` 与 `dist/web` 一致）。阈值放宽不等于放弃体积纪律：每次引入组件库或新依赖仍须复核并记录 gzip 实测增量。
 
 ### 3.6 已具备的交互能力
 
@@ -287,7 +288,7 @@
 - 日期分组去掉胶囊底与描边，改居中纯文字（12px `--ec-text-secondary`）；时间与已读回执仍在气泡内右下角。媒体消息卡不套气泡的既有规则保持不变。
 - 实现：`MessageBubble.vue` 新增 `showAvatar` / `selfAvatarFileId`，`MessageList.vue` 新增 `showAvatars` 并按成员表取发送者头像后传给主列表与待发送列表，`AndroidChat.vue` 传 `:show-avatars="true"`；样式在 `apps/web/src/styles/pages/android-chat.css` 的会话页覆盖段。Web / Windows 未传新 props，渲染不变。
 - 实测（PKB110 真机）：群聊「冒烟测试群」360dp 浅色 `36-chat-group-b.png` / `37-chat-group-both.png`、深色 `39-chat-group-dark.png`、390dp `40-chat-group-390.png`；单聊 `35-chat-batchb-v1.png`。几何：接收气泡 [52,251,156,58] + 头像 [12,274,32,32]，发送气泡 [166,326,142,58] + 头像 [316,349,32,32]，两侧头像底均比气泡底高 3px；390dp 无溢出，深色顶栏 / 气泡 / 日期层级正常。
-- 已知差异：已读回执仍为「已读 / 未读」文字（参考图为勾），时间未挪出气泡；本批只对齐气泡、头像与日期分组，未改消息区之外。
+- 已知差异：已读回执仍为「已读 / 未读」文字（参考图为勾，下一小节已改为勾形图标），时间仍在气泡内；本批只对齐气泡、头像与日期分组，未改消息区之外。
 - 构建：`npm run build:android` / `build` / `build:file` 通过；Android 入口 gzip 103.07 kB、全站 js+css gzip 311.74 kB，均低于阈值。
 - 截图均本地保留、不入库（`docs/test/shots/`）。
 
@@ -295,7 +296,7 @@
 
 - 顶栏头像由 36px、收发双方的消息头像由 32px 统一调至 40px，保留消息头像底部对齐。Web 和 Windows 沿用原尺寸。
 - 顶栏和输入区去掉整条半透明底色、模糊和分隔线，沿用消息区渐变背景。保留圆形按钮、输入胶囊、复杂输入状态的卡片和底部安全区。
-- 「更多」展开时提高顶栏层级，使菜单显示在消息上方。上两批真机截图记录的是调整前的样式，本次尚未真机复核。
+- 「更多」展开时提高顶栏层级，使菜单显示在消息上方；真机复核菜单 z-index 30、矩形 [180,96,168,142]、覆盖消息区（`53-chat-more-menu.png`），顶栏头像 40px、返回 / 更多 44px 与透明底也已复核。上两批真机截图记录的是调整前的样式。
 
 ### Android 设置页视觉对齐（2026-12-12）
 
@@ -304,6 +305,14 @@
 - 实测（PKB110 真机）：浅色 360dp `48-settings-light-360-v2.png`（最终形态；`42` 为半透明卡中间版，已废弃）、浅色 390dp `50-settings-light-390-v2.png`、深色 360dp `49-settings-dark-360-v2.png`；几何：账号卡 72px、头像 56px、分类行 64px、底栏 58px；二级页 `45-settings-detail-light.png` 顶栏 sticky 60px、`rgba(255,255,255,.42)` + 模糊。
 - 构建：三份构建与 `vue-tsc --noEmit` 通过；Android 入口 gzip 103.08 kB、全站 311.88 kB；Web / Electron 全站 307.04 kB。
 - 已知差异：二级页表单与列表内容仍用共享组件原样式，本批只统一设置外壳与二级页顶栏；改动未提交。
+
+### Android 聊天详情页已读回执勾（2026-12-12）
+
+- 参考图 `docs/ui/pictures/聊天界面.png`（400×783）复核：接收与发送气泡的右下角都在气泡内显示时间（如 12:28 / 12:30），发送侧时间后跟单个勾；据此本批不调整时间位置，只把回执文字换成勾。
+- 实现：`MessageBubble.vue` 新增 `receiptIcon` prop，为真时回执渲染 `AppIcon name="check" :size="13"`，未读回执透明度 0.55，保留 `role="img"` 与「已读 / 未读」朗读；`MessageList.vue` 新增 `receiptIcons` 透传；`AndroidChat.vue` 对单聊启用。群聊仍不显示回执；Web / Windows 不传该 prop，保持文字。
+- 真机（PKB110，360×791）已读态：回执 `message-bubble__receipt--read` + `--icon`，13×13、opacity 1、aria-label「已读」，浅色 `52-chat-receipt-read-light.png`、深色 `54-chat-receipt-read-dark.png`；初始未读态为 `--unread` + `--icon`、opacity 0.55（`51-chat-receipt-unread.png`）。对端账号上报已读后服务端 `conversation_members.last_read_seq` 双方均为 10。
+- 构建：`npm run build:android` / `build` / `build:file` 通过（含 `vue-tsc`）；Android 入口 gzip 103.08 kB、全站 js+css 311.38 kB；Web / Electron 全站 306.55 kB。
+- 本批改动集中在 `MessageBubble.vue`、`MessageList.vue`、`AndroidChat.vue` 三个文件，尚未提交。
 
 ### 会话未读角标（2026-11-21）
 
