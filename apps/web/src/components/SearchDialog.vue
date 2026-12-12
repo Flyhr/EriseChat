@@ -6,6 +6,7 @@ import { mergeLocalSearchResults } from '../core/localSearch'
 import NoticeBar from './NoticeBar.vue'
 import SearchResultItem from './SearchResultItem.vue'
 import AppIcon from './AppIcon.vue'
+import Avatar from './Avatar.vue'
 import LoadingDots from './LoadingDots.vue'
 import { friendlyError } from '../core/errorMessages'
 import { showToast } from '../core/toast'
@@ -79,17 +80,57 @@ async function openGroup(conversation: Conversation): Promise<void> {
 const inputRef = ref<HTMLInputElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
 
-/** F-36：筛选条件（发送人用户 ID + 本地日期范围）；日期按浏览器时区换算为毫秒时间戳。 */
-const senderInput = ref('')
+// 在原面板内选择发送人，查找昵称时保留消息关键词，不发起消息搜索。
+const choosingSender = ref(false)
+const senderQuery = ref('')
+const senderButton = ref<HTMLButtonElement | null>(null)
+type Sender = Pick<Friend, 'userId' | 'displayName' | 'avatarFileId'>
+const senderOptions = computed(() => {
+  const people = new Map<string, Sender>()
+  const scope = search.scopeConversationId
+  if (scope) {
+    for (const member of conversations.getById(scope)?.members ?? []) people.set(member.userId, member)
+  } else {
+    for (const conversation of conversations.sorted) {
+      for (const member of conversation.members) people.set(member.userId, member)
+    }
+    for (const friend of friends.friends) people.set(friend.userId, friend)
+  }
+  const me = auth.user
+  if (me) people.set(me.userId, me)
+  return Array.from(people.values(), (person) => {
+    const mine = person.userId === me?.userId
+    const name = mine ? '我' : friends.displayNameOf(person.userId) || person.displayName
+    const label = name === person.displayName ? name : `${name}（${person.displayName}）`
+    return { userId: person.userId, displayName: person.displayName, avatarFileId: person.avatarFileId, mine, label }
+  }).sort((a, b) => Number(b.mine) - Number(a.mine) || a.label.localeCompare(b.label, 'zh-Hans-CN'))
+})
+
+const senderLabel = computed(() => search.senderFilter
+  ? senderOptions.value.find((person) => person.userId === search.senderFilter)?.label ?? '已选发送人'
+  : '全部发送人',
+)
+const matchingSenders = computed(() => {
+  const query = senderQuery.value.trim().toLowerCase()
+  return senderOptions.value.filter((person) => person.label.toLowerCase().includes(query))
+})
+
+async function toggleSenderPicker(open: boolean): Promise<void> {
+  senderQuery.value = ''
+  choosingSender.value = open
+  await nextTick()
+  if (open) inputRef.value?.focus()
+  else senderButton.value?.focus()
+}
+
+function selectSender(userId: string): void {
+  applyFilters(userId)
+  void toggleSenderPicker(false)
+}
+
+/** 日期按浏览器时区换算为毫秒时间戳。 */
 const fromDate = ref('')
 const toDate = ref('')
-
-const filtersActive = computed(
-  () =>
-    senderInput.value.trim().length > 0 ||
-    fromDate.value.length > 0 ||
-    toDate.value.length > 0,
-)
 
 function toEpochMillis(dateText: string, endOfDay: boolean): number | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateText.trim())
@@ -100,18 +141,18 @@ function toEpochMillis(dateText: string, endOfDay: boolean): number | null {
   return endOfDay ? time + 24 * 60 * 60 * 1000 - 1 : time
 }
 
-function applyFilters(): void {
+function applyFilters(senderId = search.senderFilter): void {
   search.setFilters({
-    senderId: senderInput.value,
+    senderId,
     from: toEpochMillis(fromDate.value, false),
     to: toEpochMillis(toDate.value, true),
   })
 }
 
 function clearFilters(): void {
-  senderInput.value = ''
   fromDate.value = ''
   toDate.value = ''
+  search.setLinkOnly(false)
   search.setFilters({ senderId: '', from: null, to: null })
 }
 
@@ -126,11 +167,12 @@ const placeholder = computed(() =>
   search.isGlobal ? '搜索全部会话的消息' : '搜索当前会话的消息',
 )
 
-const title = computed(() =>
-  search.isGlobal || !search.scopeConversationId
+const title = computed(() => {
+  if (choosingSender.value) return '选择发送人'
+  return search.isGlobal || !search.scopeConversationId
     ? '搜索消息'
-    : `搜索：${conversationName(search.scopeConversationId)}`,
-)
+    : `搜索：${conversationName(search.scopeConversationId)}`
+})
 
 /** F-19：当前展示的列表——服务端结果优先；会话内尚未返回时展示本地即时结果。 */
 const displayList = computed<Message[]>(() => {
@@ -263,9 +305,26 @@ function onInputKeydown(event: KeyboardEvent): void {
 }
 
 function onPanelKeydown(event: KeyboardEvent): void {
+  if (event.isComposing) return
   if (event.key === 'Escape') {
     event.preventDefault()
-    close()
+    if (choosingSender.value) void toggleSenderPicker(false)
+    else close()
+    return
+  }
+  if (!choosingSender.value) return
+  if (event.key === 'Enter' && event.target === inputRef.value) {
+    event.preventDefault()
+    const first = matchingSenders.value[0]
+    if (!senderQuery.value.trim()) selectSender('')
+    else if (first) selectSender(first.userId)
+  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    const rows = Array.from(panelRef.value!.querySelectorAll<HTMLButtonElement>('.ec-search__entity'))
+    const index = rows.findIndex((row) => row === event.target)
+    const next = index + (event.key === 'ArrowDown' ? 1 : -1)
+    const target = rows[next] ?? inputRef.value
+    target?.focus()
   }
 }
 
@@ -294,7 +353,7 @@ watch(
     if (open) {
       lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
       activeTab.value = 'messages'
-      senderInput.value = ''
+      choosingSender.value = false
       fromDate.value = ''
       toDate.value = ''
       await nextTick()
@@ -331,16 +390,26 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="ec-search__close"
-            aria-label="关闭搜索"
-            title="关闭搜索（Esc）"
-            @click="close"
+            :aria-label="choosingSender ? '返回搜索' : '关闭搜索'"
+            :title="choosingSender ? '返回搜索（Esc）' : '关闭搜索（Esc）'"
+            @click="choosingSender ? toggleSenderPicker(false) : close()"
           >
-            ✕
+            <AppIcon :name="choosingSender ? 'back' : 'close'" :size="18" />
           </button>
         </header>
 
         <div class="ec-search__input-row">
           <input
+            v-if="choosingSender"
+            ref="inputRef"
+            v-model="senderQuery"
+            type="search"
+            class="ec-search__input"
+            placeholder="搜索昵称或备注"
+            aria-label="搜索昵称或备注"
+          />
+          <input
+            v-else
             ref="inputRef"
             v-model="search.query"
             type="search"
@@ -351,7 +420,7 @@ onBeforeUnmount(() => {
           />
         </div>
 
-        <div v-if="showTabs" class="ec-search__tabs" role="tablist" aria-label="搜索分类">
+        <div v-if="showTabs && !choosingSender" class="ec-search__tabs" role="tablist" aria-label="搜索分类">
           <button
             v-for="tab in tabs"
             :key="tab.key"
@@ -366,38 +435,71 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <div v-if="activeTab === 'messages'" class="ec-search__filters">
-          <input
-            v-model="senderInput"
-            type="search"
+        <div v-if="activeTab === 'messages' && !choosingSender" class="ec-search__filters">
+          <button
+            ref="senderButton"
+            type="button"
             class="ec-search__filter-input"
-            placeholder="发送人用户 ID"
-            aria-label="按发送人筛选"
-            @change="applyFilters"
-          />
-          <label class="ec-search__filter-date">
-            <span>起始</span>
-            <input v-model="fromDate" type="date" :max="toDate || undefined" @change="applyFilters" />
-          </label>
-          <label class="ec-search__filter-date">
-            <span>结束</span>
-            <input v-model="toDate" type="date" :min="fromDate || undefined" @change="applyFilters" />
-          </label>
+            :aria-label="`按发送人筛选，${senderLabel}`"
+            @click="toggleSenderPicker(true)"
+          >
+            <AppIcon name="user" :size="16" />
+            <span class="ec-search__entity-name">{{ senderLabel }}</span>
+            <AppIcon name="caretDown" :size="14" />
+          </button>
           <label class="ec-search__filter-check">
             <input type="checkbox" :checked="search.linkOnly" @change="toggleLinkOnly" />
             <span>仅链接</span>
           </label>
           <button
-            v-if="filtersActive"
+            v-if="search.filtersActive || search.linkOnly"
             type="button"
             class="ec-search__filter-clear"
             @click="clearFilters"
           >
             清除筛选
           </button>
+          <div class="ec-search__date-range">
+            <label class="ec-search__filter-date">
+              <span>起始</span>
+              <input v-model="fromDate" type="date" :max="toDate || undefined" @change="applyFilters()" />
+            </label>
+            <label class="ec-search__filter-date">
+              <span>结束</span>
+              <input v-model="toDate" type="date" :min="fromDate || undefined" @change="applyFilters()" />
+            </label>
+          </div>
         </div>
 
-        <div class="ec-search__body">
+        <div v-if="choosingSender" class="ec-search__body">
+          <button
+            v-if="!senderQuery.trim()"
+            type="button"
+            class="ec-search__entity"
+            :aria-pressed="!search.senderFilter"
+            @click="selectSender('')"
+          >
+            <AppIcon name="groups" :size="28" />
+            <span class="ec-search__entity-name">全部发送人</span>
+            <AppIcon v-if="!search.senderFilter" name="check" :size="18" />
+          </button>
+          <p v-if="!matchingSenders.length" class="ec-search__hint" role="status">未找到发送人</p>
+          <ul v-else class="ec-search__entity-list" aria-label="发送人">
+            <li v-for="person in matchingSenders" :key="person.userId">
+              <button
+                type="button"
+                class="ec-search__entity"
+                :aria-pressed="person.userId === search.senderFilter"
+                @click="selectSender(person.userId)"
+              >
+                <Avatar :display-name="person.displayName" :avatar-file-id="person.avatarFileId" :size="28" />
+                <span class="ec-search__entity-name">{{ person.label }}</span>
+                <AppIcon v-if="person.userId === search.senderFilter" name="check" :size="18" />
+              </button>
+            </li>
+          </ul>
+        </div>
+        <div v-else class="ec-search__body">
           <template v-if="activeTab === 'messages'">
           <NoticeBar
             v-if="search.offlineFallback"
@@ -562,7 +664,7 @@ onBeforeUnmount(() => {
 .ec-search__input:focus-visible {
   border-color: var(--ec-brand-600);
   outline: var(--ec-focus-width) solid var(--ec-focus-ring);
-  outline-offset: var(--ec-focus-offset);
+  outline-offset: calc(-1 * var(--ec-focus-width));
 }
 
 /* U-07：三类结果 tab 与联系人 / 群聊结果项。 */
@@ -639,15 +741,37 @@ onBeforeUnmount(() => {
 }
 
 .ec-search__filter-input {
-  flex: 1 1 160px;
+  display: flex;
+  align-items: center;
+  gap: var(--ec-space-1);
+  /* 起始宽度为 10 个正文字符，长昵称省略，日期控件可换行。 */
+  flex: 1 1 10em;
   min-width: 0;
-  min-height: 32px;
+  min-height: var(--ec-space-8);
   padding: 0 var(--ec-space-2);
   border: 1px solid var(--ec-border);
   border-radius: var(--ec-radius-input);
   background: var(--ec-bg-canvas);
   color: var(--ec-text-primary);
-  font-size: var(--ec-font-size-small);
+  font-size: var(--ec-font-size-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ec-search__entity[aria-pressed="true"] {
+  background: var(--ec-brand-050);
+  color: var(--ec-brand-600);
+}
+
+.ec-search__filter-input:focus-visible,
+.ec-search__entity:focus-visible {
+  outline: var(--ec-focus-width) solid var(--ec-focus-ring);
+  outline-offset: calc(var(--ec-focus-offset) * -1);
+}
+
+.ec-search__date-range {
+  display: flex;
+  gap: var(--ec-space-2);
 }
 
 .ec-search__filter-date {
@@ -825,8 +949,31 @@ onBeforeUnmount(() => {
   }
 
   .ec-search__close,
+  .ec-search__filter-clear,
+  .ec-search__filter-check,
+  .ec-search__filter-date input,
+  .ec-search__filter-input,
   .ec-search__result {
-    min-height: 44px;
+    min-height: var(--ec-touch-target);
+  }
+
+  .ec-search__filter-input {
+    flex-basis: 0;
+  }
+
+  .ec-search__date-range {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .ec-search__filter-date,
+  .ec-search__filter-date input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ec-search__filter-date span {
+    white-space: nowrap;
   }
 }
 
