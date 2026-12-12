@@ -231,22 +231,28 @@ async function onUpdateSettings(payload: {
       </slot>
     </header>
 
-    <div v-if="!hasKeyword" class="ec-conversation-list__filters" role="tablist" aria-label="会话筛选">
-      <button
-        v-for="item in filters"
-        :key="item.key"
-        type="button"
-        role="tab"
-        class="ec-conversation-list__chip"
-        :class="{ 'ec-conversation-list__chip--active': filter === item.key }"
-        :aria-selected="filter === item.key"
-        @click="emit('update:filter', item.key)"
-      >
-        {{ item.label }}
-      </button>
-    </div>
+    <div
+      v-if="!hasKeyword"
+      ref="listRef"
+      class="ec-conversation-list__items"
+      @scroll.passive="saveListScroll"
+    >
+      <slot v-if="filter === 'all'" name="shortcuts" :unread-of="unreadOf" />
+      <div class="ec-conversation-list__filters" role="tablist" aria-label="会话筛选">
+        <button
+          v-for="item in filters"
+          :key="item.key"
+          type="button"
+          role="tab"
+          class="ec-conversation-list__chip"
+          :class="{ 'ec-conversation-list__chip--active': filter === item.key }"
+          :aria-selected="filter === item.key"
+          @click="emit('update:filter', item.key)"
+        >
+          {{ item.label }}
+        </button>
+      </div>
 
-    <template v-if="!hasKeyword">
       <div
         v-if="loading && visible.length === 0"
         ref="loadingRef"
@@ -264,13 +270,7 @@ async function onUpdateSettings(payload: {
         </div>
       </div>
       <p v-else-if="visible.length === 0" class="ec-conversation-list__hint">{{ emptyText }}</p>
-      <nav
-        v-else
-        ref="listRef"
-        class="ec-conversation-list__items ec-fade"
-        @scroll.passive="saveListScroll"
-      >
-        <slot v-if="filter === 'all'" name="shortcuts" :unread-of="unreadOf" />
+      <nav v-else class="ec-fade">
         <ConversationItem
           v-for="conversation in visible"
           :key="conversation.conversationId"
@@ -283,7 +283,7 @@ async function onUpdateSettings(payload: {
           @update-settings="onUpdateSettings"
         />
       </nav>
-    </template>
+    </div>
 
     <InlineSearchResults
       v-else
@@ -392,10 +392,14 @@ async function onUpdateSettings(payload: {
 }
 
 .ec-conversation-list__filters {
+  /* 置顶快捷区随列表滚出后，分组仍停在搜索框下方。 */
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
-  flex: none;
   gap: var(--ec-space-1);
   padding: var(--ec-space-3) var(--ec-space-4);
+  background: var(--ec-list-bg);
 }
 
 .ec-conversation-list__chip {
@@ -508,12 +512,8 @@ async function onUpdateSettings(payload: {
   }
 
   .ec-conversation-list__filters {
-    position: sticky;
-    top: 0;
-    z-index: 2;
     gap: var(--ec-space-2);
     padding: var(--ec-space-2) var(--ec-space-4) var(--ec-space-3);
-    background: var(--ec-list-bg);
   }
 
   .ec-conversation-list__chip {

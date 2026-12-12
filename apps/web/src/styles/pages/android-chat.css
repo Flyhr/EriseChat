@@ -91,7 +91,10 @@
 .chat-page__list :deep(.ec-conversation-list__filters) {
   gap: var(--ec-space-2);
   padding: 0 var(--ec-space-4) var(--ec-space-2);
-  background: transparent;
+  /* 与 AndroidLayout 的固定背板对齐，吸顶时遮住下方滚过的会话。 */
+  background-color: var(--ec-bg-canvas);
+  background-image: var(--ec-ambient-gradient);
+  background-attachment: fixed;
 }
 
 .chat-page__list :deep(.ec-conversation-list__chip) {
