@@ -46,7 +46,8 @@
 | Android 消息气泡与日期分组 | `cae30ad`、`28fb486` | 气泡 18px 圆角、双向外置头像底部对齐、接收侧半透明白 + 发送侧品牌渐变、日期去胶囊；新增 `--ec-bubble-*` 与 `--ec-radius-bubble-android`（详见 §5） |
 | Android 聊天页头像与上下栏调整 | `cae30ad`、`ffbcddc` | 顶栏与消息头像统一为 40px，上下栏外层透明，展开的「更多」菜单覆盖消息区 |
 | Android 设置页视觉对齐 | `91bff0e`、`10fa5ba` | 设置首页去标题栏、页面承接布局渐变；账号卡与分类卡改联系人页同款白卡（实底、14px 圆角、无描边），去掉分类行副标题；二级页顶栏半透明 + 模糊（详见 §5） |
-| Android 聊天详情页已读回执勾 | 未提交（工作区） | 单聊已读回执由「已读 / 未读」文字改为参考图同款勾形图标（13px、未读降透明度），时间仍在气泡内（详见 §5） |
+| Android 聊天详情页已读回执勾 | `7d9447d`、`c7c3a24` | 单聊已读回执由「已读 / 未读」文字改为参考图同款勾形图标（13px、未读降透明度），时间仍在气泡内（详见 §5） |
+| Android 二级页视觉统一 | `4832c8e` | 新建群聊、收藏详情、设置分节详情、加入群聊页统一透出渐变背板与半透明页头；设置分节进入后隐藏底栏，返回恢复（详见 §5） |
 
 ## 3. 当前 UI 基线
 
@@ -78,7 +79,7 @@
 
 ### 3.5 体积阈值
 
-入口共享 chunk gzip **≤200 KB**、全站 JS+CSS gzip **≤520 KB**（2026-11-12 用户裁决，由原 ≤100 / ≤260 KB 翻倍，为动效基座留出空间；硬规则见 `AGENTS.md` §14.6）。截至 Android 聊天详情页批次（2026-12-12）实测：Web / Electron 入口 **105.74 KB**、全站 js+css **306.55 KB**；Android 入口 **103.08 KB**、全站 **311.38 KB**（均为 `dist/*` 全部 js+css 的 zlib gzip 实测，`dist/file` 与 `dist/web` 一致）。阈值放宽不等于放弃体积纪律：每次引入组件库或新依赖仍须复核并记录 gzip 实测增量。
+入口共享 chunk gzip **≤200 KB**、全站 JS+CSS gzip **≤520 KB**（2026-11-12 用户裁决，由原 ≤100 / ≤260 KB 翻倍，为动效基座留出空间；硬规则见 `AGENTS.md` §14.6）。截至 Android 二级页批次（2026-12-13）实测：Web / Electron 入口 **105.74 KB**、全站 js+css **307.39 KB**；Android 入口 **103.08 KB**、全站 **312.23 KB**（均为 `dist/*` 全部 js+css 的 zlib gzip 实测，`dist/file` 与 `dist/web` 一致）。阈值放宽不等于放弃体积纪律：每次引入组件库或新依赖仍须复核并记录 gzip 实测增量。
 
 ### 3.6 已具备的交互能力
 
@@ -312,7 +313,17 @@
 - 实现：`MessageBubble.vue` 新增 `receiptIcon` prop，为真时回执渲染 `AppIcon name="check" :size="13"`，未读回执透明度 0.55，保留 `role="img"` 与「已读 / 未读」朗读；`MessageList.vue` 新增 `receiptIcons` 透传；`AndroidChat.vue` 对单聊启用。群聊仍不显示回执；Web / Windows 不传该 prop，保持文字。
 - 真机（PKB110，360×791）已读态：回执 `message-bubble__receipt--read` + `--icon`，13×13、opacity 1、aria-label「已读」，浅色 `52-chat-receipt-read-light.png`、深色 `54-chat-receipt-read-dark.png`；初始未读态为 `--unread` + `--icon`、opacity 0.55（`51-chat-receipt-unread.png`）。对端账号上报已读后服务端 `conversation_members.last_read_seq` 双方均为 10。
 - 构建：`npm run build:android` / `build` / `build:file` 通过（含 `vue-tsc`）；Android 入口 gzip 103.08 kB、全站 js+css 311.38 kB；Web / Electron 全站 306.55 kB。
-- 本批改动集中在 `MessageBubble.vue`、`MessageList.vue`、`AndroidChat.vue` 三个文件，尚未提交。
+- 本批改动集中在 `MessageBubble.vue`、`MessageList.vue`、`AndroidChat.vue` 三个文件，已提交（`7d9447d`、`c7c3a24`）。
+
+### Android 二级页视觉统一（2026-12-13）
+
+- 页面外壳与一级页对齐：新建群聊、收藏详情、设置分节详情与加入群聊页统一透出布局层渐变背板（`--ec-ambient-gradient` + `--ec-bg-canvas`），深色主题沿用 `--ec-bg-canvas` 画布；对应页面不再自带实底背景。加入群聊页为空白布局，由 `AndroidJoinGroup.vue` 外层补同款背板，卡片样式不变。
+- 页头统一为半透明 chrome 条（`--ec-chrome-surface` + `backdrop-filter: blur(14px) saturate(120%)`）：新建群聊、收藏详情、设置分节详情共用 44px 白色圆钮返回（`--ec-surface` + `--ec-shadow-sm`）、标题 20px、内边距 8 / 12、间距 8；加入群聊页无页头，仅补背板。
+- 设置分节详情按二级页处理：进入分节后隐藏底部导航，返回设置列表或离开页面时恢复（复用 `core/bottomNav.ts`，与收藏多选互不冲突）。
+- 实现位置：`apps/web/src/styles/pages/android-new-group.css`、`apps/web/src/styles/pages/favorite-detail.css`、`apps/web/src/styles/pages/android-settings.css`、`apps/web/src/android/pages/AndroidSettings.vue`、`apps/web/src/android/pages/AndroidJoinGroup.vue`。Web / Windows 不受影响。
+- 实测（PKB110 真机 360dp）：浅色 `docs/test/shots/64-settings-index-light-v2.png`、`65-settings-detail-light-v2.png`、`66-new-group-light-v2.png`、`67-favorite-detail-light-v2.png`、`68-join-light-v2.png`；深色 `69-settings-detail-dark-v2.png`、`70-new-group-dark-v2.png`、`71-favorite-detail-dark-v2.png`、`72-join-dark-v2.png`。设置列表 → 详情 → 返回的底栏显隐已逐级验证（显示 / 隐藏 / 恢复）。
+- 构建：`npm run build:android` / `build` / `build:file` 通过；Android 入口 gzip 103.08 kB、Web / Electron 入口 105.74 kB，均低于阈值。
+- 已知范围：仅统一二级页外壳与页头；新建群聊表单、收藏详情卡片、设置分节内容沿用共享组件样式，参考图未提供二级页，未逐项复刻。
 
 ### 会话未读角标（2026-11-21）
 
