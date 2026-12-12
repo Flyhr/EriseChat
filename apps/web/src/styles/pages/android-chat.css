@@ -62,12 +62,20 @@
   font-size: var(--ec-font-size-body);
 }
 
+.chat-page__list :deep(.ec-search-input .n-input__placeholder) {
+  color: var(--ec-text-secondary);
+}
+
 .chat-page__list :deep(.ec-search-input__icon) {
   color: var(--ec-text-tertiary);
 }
 
 /* 发起聊天：44px 圆形按钮，与搜索同高。 */
 .chat-page__list :deep(.ec-conversation-list__create) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   width: var(--ec-touch-target);
   height: var(--ec-touch-target);
   min-width: var(--ec-touch-target);
@@ -82,13 +90,13 @@
 /* 筛选项：选中为品牌实心胶囊，未选中白底描边。 */
 .chat-page__list :deep(.ec-conversation-list__filters) {
   gap: var(--ec-space-2);
-  padding: var(--ec-space-1) var(--ec-space-4) var(--ec-space-3);
+  padding: 0 var(--ec-space-4) var(--ec-space-2);
   background: transparent;
 }
 
 .chat-page__list :deep(.ec-conversation-list__chip) {
   min-height: 32px;
-  padding: 0 var(--ec-space-4);
+  padding: 0 var(--ec-space-3);
   border: 1px solid var(--ec-border-soft);
   background: var(--ec-surface);
   color: var(--ec-text-secondary);
@@ -135,10 +143,7 @@
   padding-block: var(--ec-space-1);
 }
 
-/* 快捷区（Figma 01-messages）：搜索与筛选之间，第一项固定「发起群聊」，其后为全部置顶会话。
-   区域由列表在无搜索关键词时渲染；置顶多于屏宽时横向滑动查看。滚动条已隐藏，末项是否被裁出边缘
-   取决于项数与屏宽（具名项宽度固定：入口 44px、置顶项 68px、间距 16px；360px 下 4 个置顶时第 4 个
-   约露出一半），只作为滑动提示，不作保证；不为此引入手势状态。 */
+/* 置顶会话随全部列表滚动，超出屏宽时可横向滑动。 */
 .android-shortcuts {
   display: flex;
   flex: none;
@@ -182,7 +187,7 @@
   outline-offset: var(--ec-focus-offset);
 }
 
-/* 置顶会话固定轨宽 68px：名称长短不再改变占位，第四个置顶项在 360px 下稳定露出一半。 */
+/* 固定轨宽，避免长名称挤占相邻入口。 */
 .android-shortcuts__item--conversation {
   width: 68px;
 }
@@ -190,17 +195,6 @@
 .android-shortcuts__avatar {
   position: relative;
   display: inline-flex;
-}
-
-/* 「发起群聊」入口：与头像同尺寸的圆形图标底，主题内取品牌淡底 + 主题化前景色。 */
-.android-shortcuts__avatar--action {
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--ec-radius-full);
-  background: var(--ec-brand-050);
-  color: var(--ec-nav-item-hover-text);
 }
 
 .android-shortcuts__badge {
@@ -247,11 +241,6 @@
   background: transparent;
 }
 
-/* 顶栏是纵向 flex 子项，菜单展开时沿用菜单层级，覆盖后面的消息与输入浮层。 */
-.chat-page--conversation :deep(.ec-chat-header:has(.ec-chat-header__menu)) {
-  z-index: 30;
-}
-
 .chat-page--conversation :deep(.ec-chat-header__back) {
   display: inline-flex;
   flex: none;
@@ -266,7 +255,7 @@
 }
 
 .chat-page--conversation :deep(.ec-chat-header__actions) {
-  gap: 6px;
+  gap: 0;
 }
 
 .chat-page--conversation :deep(.ec-chat-header__action) {
@@ -274,9 +263,12 @@
   height: var(--ec-touch-target);
   min-width: var(--ec-touch-target);
   border-radius: var(--ec-radius-full);
-  background: var(--ec-surface);
   color: var(--ec-text-primary);
-  box-shadow: var(--ec-shadow-sm);
+}
+
+.chat-page--conversation :deep(.ec-chat-header__action:active),
+.chat-page--conversation :deep(.ec-chat-header__action[aria-expanded="true"]) {
+  background: var(--ec-surface-hover);
 }
 
 .chat-page--conversation :deep(.ec-chat-header__title) {
@@ -456,6 +448,11 @@
   margin-bottom: 6px;
 }
 
+/* 保留组内头像的布局占位，防止新消息到达时上一条气泡宽度改变。 */
+.chat-page--conversation :deep(.message-row--has-next .message-row__avatar) {
+  visibility: hidden;
+}
+
 .chat-page--conversation :deep(.message-row__body) {
   gap: 3px;
   max-width: min(560px, 80%);
@@ -489,8 +486,48 @@
   box-shadow: none;
 }
 
+/* 短文本与时间同行；空间不足时整组时间与回执自动换到右下角。 */
+.chat-page--conversation :deep(.message-bubble:not(.message-bubble--plain, .message-bubble--recalled)) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: var(--ec-space-2);
+  padding-block: var(--ec-space-2);
+}
+
+.chat-page--conversation :deep(.message-bubble__reply) {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.chat-page--conversation :deep(.message-bubble__text) {
+  min-width: 0;
+}
+
+.chat-page--conversation :deep(.message-bubble__call) {
+  /* 将触控目标与正文行高的差额平分到上下两边，并抵消占位，让气泡和时间沿用文本布局。 */
+  --call-touch-inset: max(0px, (var(--ec-touch-target) - 1em * var(--ec-line-height-body)) / 2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ec-space-2);
+  margin-block: calc(-1 * var(--call-touch-inset));
+  padding: var(--call-touch-inset) 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.chat-page--conversation :deep(.message-bubble__call--missed svg) {
+  color: var(--ec-danger);
+}
+
 .chat-page--conversation :deep(.message-bubble__footer) {
-  margin-top: 3px;
+  flex: none;
+  gap: var(--ec-space-1);
+  margin: 0 0 0 auto;
+  white-space: nowrap;
 }
 
 .chat-page--conversation :deep(.message-list__date) {

@@ -1,5 +1,6 @@
 <script lang="ts">
-import { computed, defineComponent } from 'vue'
+import { computed, defineComponent, ref, watch } from 'vue'
+import { NDropdown } from 'naive-ui'
 import { useRouter } from 'vue-router'
 import AppDialog from '../../components/AppDialog.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -23,6 +24,7 @@ import { useChatPage } from '../../ui/useChatPage'
 
 export default defineComponent({
   components: {
+    NDropdown,
     AppDialog,
     AppIcon,
     Avatar,
@@ -41,15 +43,22 @@ export default defineComponent({
   },
   setup() {
     const page = useChatPage()
-    const MAX_TEXT_LENGTH = page.MAX_TEXT_LENGTH
     const router = useRouter()
-    // 快捷区：第一项固定「发起群聊」，其后是已排序里的全部置顶会话（沿用原顺序，可横向滑动查看）；
+    const redialKind = ref<'audio' | 'video' | null>(null)
+    watch(page.activeId, () => { redialKind.value = null })
+    function confirmRedial(): void {
+      const kind = redialKind.value
+      redialKind.value = null
+      if (kind && page.callEnabled.value) page.startCall(kind)
+    }
+    // 快捷区仅展示用户主动置顶的会话，沿用原顺序，可横向滑动查看；
     // 不额外请求、不另建缓存，超出屏宽的部分由容器自身滚动。
     const shortcutConversations = computed(() =>
       page.conversations.sorted.filter((conversation: Conversation) => conversation.pinned),
     )
     function shortcutTitle(conversation: Conversation): string {
       return conversationTitle(conversation, page.selfUserId.value, {
+        groupStyle: 'plain',
         remarkOf: page.remarkOfFriend,
       })
     }
@@ -70,13 +79,15 @@ export default defineComponent({
       const title = shortcutTitle(conversation)
       return unread > 0 ? `${title}，${unread} 条未读` : title
     }
-    // 发起群聊：Android 走独立页面（AndroidNewGroup），不再用弹窗。
-    function openGroupCreate(): void {
-      void router.push({ name: 'new-group' })
+    function createChat(key: string): void {
+      if (key === 'group') void router.push({ name: 'new-group' })
+      else page.openContacts()
     }
     return {
       ...page,
-      openGroupCreate,
+      redialKind,
+      confirmRedial,
+      createChat,
       shortcutConversations,
       shortcutTitle,
       shortcutAvatarName,
@@ -108,23 +119,22 @@ export default defineComponent({
       @select="selectConversation"
       @select-user="openUserPreview"
       @update:filter="changeListFilter"
-      @create="openContacts"
     >
+      <template #create>
+        <NDropdown
+          trigger="click"
+          placement="bottom-end"
+          size="huge"
+          :options="[{ key: 'direct', label: '发起单聊' }, { key: 'group', label: '发起群聊' }]"
+          @select="createChat"
+        >
+          <button type="button" class="ec-conversation-list__create" aria-label="发起聊天" aria-haspopup="menu">
+            <AppIcon name="plus" :size="18" />
+          </button>
+        </NDropdown>
+      </template>
       <template #shortcuts="{ unreadOf }">
-        <ul class="android-shortcuts" aria-label="快捷入口">
-          <li class="android-shortcuts__cell">
-            <button
-              type="button"
-              class="android-shortcuts__item"
-              aria-label="发起群聊"
-              @click="openGroupCreate"
-            >
-              <span class="android-shortcuts__avatar android-shortcuts__avatar--action">
-                <AppIcon name="groups" :size="22" />
-              </span>
-              <span class="android-shortcuts__name">发起群聊</span>
-            </button>
-          </li>
+        <ul v-if="shortcutConversations.length" class="android-shortcuts" aria-label="置顶会话">
           <li
             v-for="conversation in shortcutConversations"
             :key="conversation.conversationId"
@@ -200,6 +210,7 @@ export default defineComponent({
       </template>
       <template v-else-if="activeConversation">
         <ChatHeader
+          :key="activeId ?? undefined"
           ref="headerRef"
           :title="activeTitle"
           :is-group="isGroup"
@@ -288,7 +299,7 @@ export default defineComponent({
             </div>
             <!-- 批次 B2：未读起点不在已加载消息里时，先展示近期消息并给出入口。 -->
             <div v-else-if="unreadJumpSeq !== null" class="chat-page__locate">
-              <span>有 {{ unreadJumpCount }} 条未读消息</span>
+              <span>进入时有 {{ unreadJumpCount }} 条未读</span>
               <button
                 type="button"
                 class="chat-page__inline-action"
@@ -310,6 +321,8 @@ export default defineComponent({
               :peer-read-seq="peerReadSeqForDisplay"
               :show-read-receipt="!isGroup"
               :receipt-icons="true"
+              :redial-enabled="callEnabled && !isGroup"
+              @redial="redialKind = $event"
               :has-more="displayHasMore"
               :loading="activeLoadingHistory"
               :mention-names="mentionNames"
@@ -440,6 +453,14 @@ export default defineComponent({
       :items="avatarPreview.items"
       :index="avatarPreview.index"
       @close="avatarPreview = null"
+    />
+    <AppDialog
+      :open="redialKind !== null"
+      :title="redialKind === 'video' ? '发起视频通话？' : '发起语音通话？'"
+      :message="activeTitle"
+      confirm-text="拨打"
+      @confirm="confirmRedial"
+      @cancel="redialKind = null"
     />
     <MessageActionMenu
       :open="Boolean(actionMenu)"

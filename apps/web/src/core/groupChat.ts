@@ -1,4 +1,14 @@
-import type { Conversation, ConversationMember, MessageContent } from '../types/frames'
+import type { Conversation, ConversationMember, Message, MessageContent } from '../types/frames'
+
+/** 仅识别服务端通话记录的编号和文案组合，普通聊天文本不触发回拨入口。 */
+export function callRecordKind(
+  message: Pick<Message, 'clientMsgId' | 'msgType' | 'content'>,
+): 'audio' | 'video' | undefined {
+  if (message.msgType !== 'text' || typeof message.content !== 'string') return
+  if (!/^call-[0-9a-f]{32}$/.test(message.clientMsgId ?? '')) return
+  const record = /^(语音|视频)通话 · (?:已拒绝|未接听|未接通|已取消|连接中断|(?:\d+:)?\d{2}:\d{2}(?: · 连接中断)?)$/.exec(message.content)
+  if (record) return record[1] === '语音' ? 'audio' : 'video'
+}
 
 // 群聊展示工具（M3-08，纯函数，便于单测）：系统消息文案兜底、成员排序、成员数与会话标签。
 // 文案与排序规则对齐 protocol/protocol.md §4.3/§4.5 与 docs/internal-plan.md §4.6。

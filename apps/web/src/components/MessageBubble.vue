@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount } from 'vue'
 import type { Message, ReactionSummary, VoiceContent } from '../types/frames'
 import type { PendingMessage, PendingStatus } from '../stores/messages'
-import { systemMessageText } from '../core/groupChat'
+import { callRecordKind, systemMessageText } from '../core/groupChat'
 import { hasSelfMention, splitRichText } from '../core/mentions'
 import { isNativeShell, openExternalUrl } from '../core/externalLink'
 import { reactionGlyph, reactionLabel } from '../core/reactions'
@@ -26,8 +26,9 @@ const props = withDefaults(
   retrying?: boolean
     /** 单聊已读回执（M3-09）：仅自己发出的最新一条展示；群聊不展示。 */
     receipt?: 'read' | 'unread'
-    /** Android 会话页：已读回执改用勾形图标（参考图），默认仍显示「已读 / 未读」文字。 */
+    /** Android 单聊用单勾表示未读、双勾表示已读，其他端保留文字。 */
     receiptIcon?: boolean
+    redialEnabled?: boolean
     /** 群聊中展示发送者头像与昵称（非自己消息）。 */
     showSender?: boolean
     senderName?: string
@@ -74,6 +75,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  redial: [kind: 'audio' | 'video']
   retry: []
   /** 图片加载完成（父级在用户停留底部时重新滚到底）。 */
   imageLoaded: []
@@ -152,6 +154,9 @@ const recalledText = computed(() => {
 /** F-18：编辑过的消息在时间旁标「已编辑」。 */
 const edited = computed(
   () => 'editedAt' in props.message && typeof props.message.editedAt === 'number',
+)
+const recordKind = computed(() =>
+  props.redialEnabled && !edited.value && !props.selectable ? callRecordKind(props.message) : undefined,
 )
 
 /** 仅 image/file 且 content 为 FileContent 时用附件组件渲染；异常数据回退文本。 */
@@ -345,6 +350,17 @@ const timeText = computed(() =>
           :file-id="voiceContent.fileId"
           :duration-ms="voiceContent.durationMs"
         />
+        <button
+          v-else-if="recordKind"
+          type="button"
+          class="message-bubble__call"
+          :class="{ 'message-bubble__call--missed': !self && /未接听|未接通|已取消/.test(contentText) }"
+          :aria-label="(self ? '呼出，' : '呼入，') + contentText + '，重新拨打'"
+          @click="emit('redial', recordKind)"
+        >
+          <AppIcon :name="recordKind === 'audio' ? 'phone' : 'video'" :size="18" />
+          <span>{{ contentText.replace(/^[^·]+ · /, '') }}</span>
+        </button>
         <p v-else class="message-bubble__text">
           <template v-if="richSegments.length > 0">
             <template v-for="(segment, index) in richSegments" :key="index">
@@ -381,7 +397,7 @@ const timeText = computed(() =>
             :role="receiptIcon ? 'img' : undefined"
             :aria-label="receiptIcon ? (receipt === 'read' ? '已读' : '未读') : undefined"
           >
-            <AppIcon v-if="receiptIcon" name="check" :size="13" aria-hidden="true" />
+            <AppIcon v-if="receiptIcon" :name="receipt === 'read' ? 'checks' : 'check'" :size="16" />
             <template v-else>{{ receipt === 'read' ? '已读' : '未读' }}</template>
           </span>
         </div>
@@ -411,14 +427,18 @@ const timeText = computed(() =>
             v-if="receipt"
             class="message-row__receipt"
             :class="`message-row__receipt--${receipt}`"
+            :role="receiptIcon ? 'img' : undefined"
+            :aria-label="receiptIcon ? (receipt === 'read' ? '已读' : '未读') : undefined"
           >
-            {{ receipt === 'read' ? '已读' : '未读' }}
+            <AppIcon v-if="receiptIcon" :name="receipt === 'read' ? 'checks' : 'check'" :size="16" />
+            <template v-else>{{ receipt === 'read' ? '已读' : '未读' }}</template>
           </span>
         </template>
         <span v-if="selfMentioned" class="message-row__mention-badge">提到你</span>
         <span v-if="edited" class="message-row__edited">已编辑</span>
         <span v-if="status === 'sending' && !retrying" class="message-row__pending">
-          {{ offline ? '等待网络，恢复后自动发送' : '发送中…' }}
+          <span v-if="showAvatar && !offline" role="img" aria-label="发送中"><AppIcon name="clock" :size="16" /></span>
+          <template v-else>{{ offline ? '等待网络，恢复后自动发送' : '发送中…' }}</template>
         </span>
       </div>
     </div>
@@ -459,14 +479,11 @@ const timeText = computed(() =>
   font-weight: var(--ec-font-weight-medium);
 }
 
-/* Android 会话页：回执用勾形图标；未读降低不透明度，读屏仍读「已读 / 未读」。 */
-.message-bubble__receipt--icon {
+/* 单双勾的可读性不依赖透明度，媒体与文本回执均居中。 */
+.message-bubble__receipt--icon,
+.message-row__receipt[role="img"] {
   display: inline-flex;
   align-items: center;
-}
-
-.message-bubble__receipt--icon.message-bubble__receipt--unread {
-  opacity: 0.55;
 }
 
 .message-bubble--self .message-bubble__time,

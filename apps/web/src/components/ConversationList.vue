@@ -41,7 +41,8 @@ const emit = defineEmits<{
 }>()
 
 defineSlots<{
-  /** Android 快捷区（发起群聊 + 置顶会话）：仅搜索时隐藏，各筛选都显示；unreadOf 与列表同一口径。 */
+  create?: () => unknown
+  /** Android 置顶快捷区，仅在全部会话中显示，随列表滚动。 */
   shortcuts?: (props: { unreadOf: (conversationId: string) => number }) => unknown
 }>()
 
@@ -217,19 +218,18 @@ async function onUpdateSettings(payload: {
         :maxlength="64"
         @escape="clearSearch"
       />
-      <button
-        type="button"
-        class="ec-conversation-list__create"
-        aria-label="发起聊天"
-        title="发起聊天"
-        @click="emit('create')"
-      >
-        <AppIcon name="plus" :size="18" />
-      </button>
+      <slot name="create">
+        <button
+          type="button"
+          class="ec-conversation-list__create"
+          aria-label="发起聊天"
+          title="发起聊天"
+          @click="emit('create')"
+        >
+          <AppIcon name="plus" :size="18" />
+        </button>
+      </slot>
     </header>
-
-    <!-- Android 快捷区（发起群聊 + 置顶会话）：仅搜索时隐藏，全部/未读/群聊筛选都保持显示。 -->
-    <slot v-if="!hasKeyword" name="shortcuts" :unread-of="unreadOf" />
 
     <div v-if="!hasKeyword" class="ec-conversation-list__filters" role="tablist" aria-label="会话筛选">
       <button
@@ -270,6 +270,7 @@ async function onUpdateSettings(payload: {
         class="ec-conversation-list__items ec-fade"
         @scroll.passive="saveListScroll"
       >
+        <slot v-if="filter === 'all'" name="shortcuts" :unread-of="unreadOf" />
         <ConversationItem
           v-for="conversation in visible"
           :key="conversation.conversationId"

@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ConversationMember, Message } from '../types/frames'
 import type { PendingMessage } from '../stores/messages'
 import { buildMessageItems, shouldShowNewMessageBadge } from '../core/chatLayout'
+import { callRecordKind } from '../core/groupChat'
 import {
   anchorScrollTop,
   clampWindow,
@@ -52,6 +53,7 @@ const props = defineProps<{
   showReadReceipt?: boolean
   /** Android 会话页：已读回执用勾形图标展示（默认文字）。 */
   receiptIcons?: boolean
+  redialEnabled?: boolean
   hasMore?: boolean
   loading?: boolean
   /** F-25：会话成员昵称（用于把消息文本中的「@昵称」识别为提及）。 */
@@ -73,11 +75,12 @@ const props = defineProps<{
    * 为空表示贴底；目标不在已加载消息里时退回贴底，由页面决定是否另给入口。
    */
   initialAnchor?: { messageId: string; offset: number } | null
-  /** 批次 B2：首条未读消息 ID，用于在时间线上插入「以下是未读消息」分隔。 */
+  /** 进入时首条未读消息 ID，用于在时间线上插入「新消息」分隔。 */
   unreadStartId?: string | null
 }>()
 
 const emit = defineEmits<{
+  redial: [kind: 'audio' | 'video']
   loadMore: []
   retry: [clientMsgId: string]
   'near-bottom-change': [atBottom: boolean]
@@ -220,6 +223,35 @@ const items = computed(() => {
   // 窗口首条消息的前一条（窗口外）用于初始化日期状态，避免同一天重复插入分隔。
   const previousMessage = range.start > 0 ? props.messages[range.start - 1] : null
   return buildMessageItems(renderedMessages.value, Date.now(), previousMessage)
+})
+
+// 只在 Android 当前渲染窗口内分组，首条保留昵称，末条保留头像。
+// 日期、未读分隔、序号缺口和独立记录均断组，避免跨段误认发送者。
+const groupIntervalMs = 2 * 60 * 1000
+const continuesGroup = computed(() => {
+  if (!props.showAvatars) return []
+  let previous: Message | undefined
+  return items.value.map((item) => {
+    if (
+      item.kind === 'separator' ||
+      item.message.msgType === 'system' ||
+      item.message.deletedAt != null ||
+      callRecordKind(item.message)
+    ) {
+      previous = undefined
+      return false
+    }
+    const current = item.message
+    const joined =
+      previous !== undefined &&
+      current.messageId !== props.unreadStartId &&
+      previous.senderId === current.senderId &&
+      current.seq === previous.seq + 1 &&
+      current.createdAt >= previous.createdAt &&
+      current.createdAt - previous.createdAt <= groupIntervalMs
+    previous = current
+    return joined
+  })
 })
 
 /** 自己发出的最新一条消息 ID（单聊只在该条后展示已读/未读）。 */
@@ -655,7 +687,7 @@ onMounted(() => {
 
 <template>
   <div class="message-list-wrap">
-    <div ref="container" class="message-list" @scroll="onScroll">
+    <div ref="container" class="message-list" :class="{ 'message-list--grouped': showAvatars }" @scroll="onScroll">
       <button
         v-if="!locateMode && (hasMore || renderedRange.start > 0)"
         class="message-list__more"
@@ -671,7 +703,7 @@ onMounted(() => {
         {{ locateHasOlder ? '上方还有更早的未加载消息，查看更早请点「回到最新」后上滑' : '已到这段历史的最早一条' }}
       </p>
 
-      <template v-for="item in items" :key="item.key">
+      <template v-for="(item, index) in items" :key="item.key">
         <div v-if="item.kind === 'separator'" class="message-list__date ec-enter">
           <span>{{ item.label }}</span>
         </div>
@@ -683,13 +715,17 @@ onMounted(() => {
             role="separator"
             aria-label="未读消息起点"
           >
-            <span>以下是未读消息</span>
+            <span>新消息</span>
           </div>
           <MessageBubble
             :message="item.message"
+            :class="{
+              'message-row--continued': continuesGroup[index],
+              'message-row--has-next': continuesGroup[index + 1],
+            }"
             :data-message-id="item.message.messageId"
             :self="item.message.senderId === selfUserId"
-            :show-sender="showSenderOf(item.message)"
+            :show-sender="showSenderOf(item.message) && !continuesGroup[index]"
             :sender-name="senderNameOf(item.message)"
             :sender-avatar-file-id="memberAvatarById.get(item.message.senderId)"
             :show-avatar="showAvatars === true"
@@ -698,6 +734,8 @@ onMounted(() => {
             :is-group="isGroup"
             :receipt="receiptOf(item.message)"
             :receipt-icon="receiptIcons === true"
+            :redial-enabled="redialEnabled"
+            @redial="emit('redial', $event)"
             :mention-names="mentionNames ?? []"
             :self-display-name="selfDisplayName ?? ''"
             :selectable="selecting === true"
@@ -748,10 +786,11 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* UI-D P2-B：同一侧连续消息收紧间距形成分组；日期分隔与系统消息会打断相邻关系。 */
-.message-list :deep(.message-row--self + .message-row--self),
-.message-list :deep(.message-row:not(.message-row--self) + .message-row:not(.message-row--self)) {
-  margin-top: -8px;
+/* Web / Windows 沿用同侧收紧；Android 只收紧同组消息。 */
+.message-list:not(.message-list--grouped) :deep(.message-row--self + .message-row--self),
+.message-list:not(.message-list--grouped) :deep(.message-row:not(.message-row--self) + .message-row:not(.message-row--self)),
+.message-list--grouped :deep(.message-row--continued) {
+  margin-top: calc(-1 * var(--ec-space-2));
 }
 
 .message-list-wrap {

@@ -19,6 +19,8 @@ export type AppIconName =
   | 'user'
   | 'logout'
   | 'check'
+  | 'checks'
+  | 'clock'
   | 'forward'
   | 'delete'
   | 'back'
