@@ -18,6 +18,8 @@ public sealed class MessageCoreTests
         await using var db = database.CreateContext();
         var sender = await TestSupport.SeedUserAsync(db, "seq-sender@example.com");
         var other = await TestSupport.SeedUserAsync(db, "seq-other@example.com");
+        // 本用例需要单方连续发送，显式允许接收陌生人消息。
+        other.AllowStrangerMessages = true;
         var conversation = await TestSupport.SeedDirectConversationAsync(db, sender, other);
         var service = TestSupport.CreateMessageService(db);
 
@@ -151,7 +153,7 @@ public sealed class MessageCoreTests
 
         var caughtUp = await service.SyncAsync(
             sender.Id,
-            new SyncRequestFrame(new[] { new SyncCursor(conversation.Id, 250) }),
+            new SyncRequestFrame(new[] { new SyncCursor(conversation.Id, 250, secondBatch.UpdatedThrough) }),
             CancellationToken.None);
         Assert.False(caughtUp.HasMore);
         Assert.Empty(caughtUp.Batches);
@@ -214,6 +216,7 @@ public sealed class MessageCoreTests
         await using var db = database.CreateContext();
         var sender = await TestSupport.SeedUserAsync(db, "sync-updates-a@example.com");
         var other = await TestSupport.SeedUserAsync(db, "sync-updates-b@example.com");
+        other.AllowStrangerMessages = true;
         var conversation = await TestSupport.SeedDirectConversationAsync(db, sender, other);
         var service = TestSupport.CreateMessageService(db);
 
@@ -225,6 +228,8 @@ public sealed class MessageCoreTests
         await service.EditAsync(sender.Id, conversation.Id, first.Message.MessageId, "编辑后的内容", CancellationToken.None);
         await service.RecallAsync(sender.Id, conversation.Id, second.Message.MessageId, CancellationToken.None);
 
+        // 模拟重连后的新请求，重新读取由 SeqAllocator 在数据库中推进的会话序号。
+        db.ChangeTracker.Clear();
         var sync = await service.SyncAsync(
             sender.Id,
             new SyncRequestFrame(new[] { new SyncCursor(conversation.Id, second.Message.Seq, updatedAfter) }),

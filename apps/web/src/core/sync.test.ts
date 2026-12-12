@@ -140,17 +140,17 @@ describe('buildSyncCursors', () => {
 })
 
 describe('unreadCount', () => {
-  it('未读 = 最新 seq − 已读游标', () => {
-    expect(unreadCount(5, 2)).toBe(3)
+  it('部分已读不按序号差扣减服务端计数', () => {
+    expect(unreadCount(1, 5, 2)).toBe(1)
   })
 
   it('已读游标大于最新 seq 时归零', () => {
-    expect(unreadCount(2, 5)).toBe(0)
+    expect(unreadCount(2, 2, 5)).toBe(0)
   })
 
-  it('负数归一处理', () => {
-    expect(unreadCount(-1, 0)).toBe(0)
-    expect(unreadCount(5, -2)).toBe(5)
+  it('快照已读或缺少服务端计数时不展示数字', () => {
+    expect(unreadCount(3, 5, 5)).toBe(0)
+    expect(unreadCount(undefined, 5, 2)).toBe(0)
   })
 })
 

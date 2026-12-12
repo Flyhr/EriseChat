@@ -32,6 +32,13 @@ public sealed class ReadServiceTests
         var membership = await db.ConversationMembers.AsNoTracking()
             .SingleAsync(member => member.ConversationId == conversation.Id && member.UserId == sender.Id);
         Assert.Equal(2, membership.LastReadSeq);
+        Assert.True(result.Partial);
+        var snapshots = await TestSupport.CreateConversationService(db).BuildPerRecipientAsync(
+            conversation.Id, new[] { sender.Id, other.Id }, CancellationToken.None);
+        Assert.Equal(0L, snapshots[sender.Id].Unread);
+        Assert.Equal(3L, snapshots[other.Id].Unread);
+        Assert.Equal(2L, snapshots[other.Id].PeerReadSeq);
+        Assert.Equal(0L, snapshots[sender.Id].PeerReadSeq);
     }
 
     [Fact]
@@ -95,5 +102,9 @@ public sealed class ReadServiceTests
         var groupResult = await service.UpdateReadAsync(owner.Id, group.Id, 2, CancellationToken.None);
         Assert.True(groupResult.Changed);
         Assert.Null(groupResult.OtherUserId);
+        Assert.False(groupResult.Partial);
+        var groupSnapshot = await TestSupport.CreateConversationService(db).GetAsync(
+            memberB.Id, group.Id, CancellationToken.None);
+        Assert.Null(groupSnapshot.PeerReadSeq);
     }
 }

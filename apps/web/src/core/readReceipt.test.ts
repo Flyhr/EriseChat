@@ -28,14 +28,17 @@ describe('shouldAdvanceRead', () => {
 
   it('页面不可见时不推进', () => {
     expect(shouldAdvanceRead({ ...baseContext, visible: false })).toBe(false)
+    expect(shouldAdvanceRead({ ...baseContext, opening: true, visible: false })).toBe(false)
   })
 
-  it('不在底部（向上翻阅旧消息）时不推进', () => {
+  it('停在首条未读时仅首次打开推进，翻阅历史不推进', () => {
+    expect(shouldAdvanceRead({ ...baseContext, atBottom: false, opening: true })).toBe(true)
     expect(shouldAdvanceRead({ ...baseContext, atBottom: false })).toBe(false)
   })
 
   it('历史未加载时不推进', () => {
     expect(shouldAdvanceRead({ ...baseContext, loaded: false })).toBe(false)
+    expect(shouldAdvanceRead({ ...baseContext, opening: true, loaded: false })).toBe(false)
   })
 
   it('未进入会话时不推进', () => {
@@ -57,11 +60,11 @@ describe('readStateOf', () => {
     expect(readStateOf(5, 3)).toBe('read')
   })
 
-  it('对端游标为空或落后时为未读', () => {
-    expect(readStateOf(undefined, 3)).toBe('unread')
-    expect(readStateOf(null, 3)).toBe('unread')
+  it('缺少对端游标时隐藏回执，游标落后才显示未读', () => {
+    expect(readStateOf(undefined, 3)).toBeUndefined()
+    expect(readStateOf(null, 3)).toBeUndefined()
     expect(readStateOf(2, 3)).toBe('unread')
-    expect(readStateOf(Number.NaN, 1)).toBe('unread')
+    expect(readStateOf(Number.NaN, 1)).toBeUndefined()
   })
 })
 
