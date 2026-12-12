@@ -26,6 +26,8 @@ const props = withDefaults(
   retrying?: boolean
     /** 单聊已读回执（M3-09）：仅自己发出的最新一条展示；群聊不展示。 */
     receipt?: 'read' | 'unread'
+    /** Android 会话页：已读回执改用勾形图标（参考图），默认仍显示「已读 / 未读」文字。 */
+    receiptIcon?: boolean
     /** 群聊中展示发送者头像与昵称（非自己消息）。 */
     showSender?: boolean
     senderName?: string
@@ -59,6 +61,7 @@ const props = withDefaults(
     senderAvatarFileId: undefined,
     showAvatar: false,
     selfAvatarFileId: undefined,
+    receiptIcon: false,
     replySenderName: '',
     isGroup: false,
     mentionNames: () => [],
@@ -371,9 +374,15 @@ const timeText = computed(() =>
           <span
             v-if="receipt"
             class="message-bubble__receipt"
-            :class="`message-bubble__receipt--${receipt}`"
+            :class="[
+              `message-bubble__receipt--${receipt}`,
+              { 'message-bubble__receipt--icon': receiptIcon },
+            ]"
+            :role="receiptIcon ? 'img' : undefined"
+            :aria-label="receiptIcon ? (receipt === 'read' ? '已读' : '未读') : undefined"
           >
-            {{ receipt === 'read' ? '已读' : '未读' }}
+            <AppIcon v-if="receiptIcon" name="check" :size="13" aria-hidden="true" />
+            <template v-else>{{ receipt === 'read' ? '已读' : '未读' }}</template>
           </span>
         </div>
       </div>
@@ -448,6 +457,16 @@ const timeText = computed(() =>
 
 .message-bubble__receipt--read {
   font-weight: var(--ec-font-weight-medium);
+}
+
+/* Android 会话页：回执用勾形图标；未读降低不透明度，读屏仍读「已读 / 未读」。 */
+.message-bubble__receipt--icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.message-bubble__receipt--icon.message-bubble__receipt--unread {
+  opacity: 0.55;
 }
 
 .message-bubble--self .message-bubble__time,

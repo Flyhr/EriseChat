@@ -309,6 +309,7 @@ export default defineComponent({
               :show-avatars="true"
               :peer-read-seq="peerReadSeqForDisplay"
               :show-read-receipt="!isGroup"
+              :receipt-icons="true"
               :has-more="displayHasMore"
               :loading="activeLoadingHistory"
               :mention-names="mentionNames"

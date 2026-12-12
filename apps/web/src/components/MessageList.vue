@@ -50,6 +50,8 @@ const props = defineProps<{
   peerReadSeq?: number
   /** 是否展示已读回执（仅单聊；群聊 v1 无已读详情）。 */
   showReadReceipt?: boolean
+  /** Android 会话页：已读回执用勾形图标展示（默认文字）。 */
+  receiptIcons?: boolean
   hasMore?: boolean
   loading?: boolean
   /** F-25：会话成员昵称（用于把消息文本中的「@昵称」识别为提及）。 */
@@ -695,6 +697,7 @@ onMounted(() => {
             :reply-sender-name="replySenderNameOf(item.message)"
             :is-group="isGroup"
             :receipt="receiptOf(item.message)"
+            :receipt-icon="receiptIcons === true"
             :mention-names="mentionNames ?? []"
             :self-display-name="selfDisplayName ?? ''"
             :selectable="selecting === true"
