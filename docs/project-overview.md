@@ -211,7 +211,7 @@ EriseChat/
 │   │       │   └── auth / conversations / messages / drafts / favorites / friends / presence / search / settings / typing
 │   │       ├── pages/
 │   │       │   ├── Login.vue               # 登录/注册（含服务器地址配置）
-│   │       │   ├── Chat.vue                # 会话列表 + 聊天
+│   │       │   ├── Chat.vue                # Web / Windows 聊天布局，与 AndroidChat.vue 共用 ui/useChatPage.ts
 │   │       │   ├── Contacts.vue            # 联系人 / 建群
 │   │       │   ├── Settings.vue            # 我的 / 设置
 │   │       │   ├── Admin.vue               # 管理页（admin 角色可见）
