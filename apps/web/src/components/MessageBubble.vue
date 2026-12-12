@@ -31,6 +31,10 @@ const props = withDefaults(
     senderName?: string
     /** 发送者头像 files.id（F-23）；缺省时回退首字母头像。 */
     senderAvatarFileId?: string
+    /** Android 会话页：两侧消息都展示头像（自己的消息用 selfDisplayName / selfAvatarFileId）。 */
+    showAvatar?: boolean
+    /** 自己的头像 files.id（仅 showAvatar 时用于自己的消息）。 */
+    selfAvatarFileId?: string
     /** 是否群聊（F-18：撤回占位文案区分「对方」/「{昵称}」）。 */
     isGroup?: boolean
     /** F-09：被引用消息发送者昵称（群聊展示「昵称：摘要」；单聊可留空）。 */
@@ -53,6 +57,8 @@ const props = withDefaults(
     showSender: false,
     senderName: '',
     senderAvatarFileId: undefined,
+    showAvatar: false,
+    selfAvatarFileId: undefined,
     replySenderName: '',
     isGroup: false,
     mentionNames: () => [],
@@ -291,11 +297,11 @@ const timeText = computed(() =>
       <AppIcon v-if="selected" name="check" :size="12" />
     </span>
     <Avatar
-      v-if="showSender"
+      v-if="showSender || showAvatar"
       class="message-row__avatar"
-      :display-name="senderName || '?'"
-      :avatar-file-id="senderAvatarFileId"
-      :size="32"
+      :display-name="self ? selfDisplayName || '我' : senderName || '?'"
+      :avatar-file-id="self ? selfAvatarFileId : senderAvatarFileId"
+      :size="showAvatar ? 40 : 32"
     />
     <div class="message-row__body">
       <span v-if="showSender && senderName" class="message-row__sender">{{ senderName }}</span>

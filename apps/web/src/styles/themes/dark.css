@@ -48,6 +48,10 @@ html[data-ec-theme='dark'] {
   --ec-search-surface: rgb(22 34 58 / 68%);
   --ec-search-surface-focus: rgb(22 34 58 / 84%);
   --ec-chrome-surface: rgb(17 27 45 / 62%);
+  /* Android 会话页气泡：深色下用半透明深表面，保持与背板的层次。 */
+  --ec-bubble-other-surface: rgb(30 41 61 / 82%);
+  --ec-bubble-other-border-soft: rgb(148 163 184 / 16%);
+  --ec-bubble-self-surface: linear-gradient(135deg, #2f6fd8 0%, #2559c4 100%);
   --ec-row-active-bg: #1e3a66;
   --ec-date-badge-bg: rgba(30, 44, 70, 0.92);
 

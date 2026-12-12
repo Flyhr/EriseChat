@@ -40,8 +40,10 @@ const props = defineProps<{
   pending?: readonly PendingMessage[]
   selfUserId?: string
   conversationId?: string | null
-  /** 会话成员（群聊用于发送者昵称；单聊可不传）。 */
+  /** 群聊他人消息展示头像+昵称；单聊可不传。 */
   members?: readonly ConversationMember[]
+  /** Android 会话页：两侧消息都展示头像（自己的消息用 selfDisplayName 与成员头像）。 */
+  showAvatars?: boolean
   /** 是否群聊：群聊才展示发送者头像/昵称。 */
   isGroup?: boolean
   /** 单聊对端已上报的已读 seq（无记录时 undefined，展示「未读」）。 */
@@ -248,6 +250,11 @@ function receiptOf(message: Message): ReadReceiptState | undefined {
 function showSenderOf(message: Message): boolean {
   return Boolean(props.isGroup) && message.senderId !== props.selfUserId
 }
+
+/** 自己的头像：成员列表里同一个来源，缺省时回退首字母头像。 */
+const selfAvatarFileId = computed(() =>
+  props.selfUserId ? memberAvatarById.value.get(props.selfUserId) : undefined,
+)
 
 function senderNameOf(message: Message): string {
   return memberNameById.value.get(message.senderId) ?? ''
@@ -683,6 +690,8 @@ onMounted(() => {
             :show-sender="showSenderOf(item.message)"
             :sender-name="senderNameOf(item.message)"
             :sender-avatar-file-id="memberAvatarById.get(item.message.senderId)"
+            :show-avatar="showAvatars === true"
+            :self-avatar-file-id="selfAvatarFileId"
             :reply-sender-name="replySenderNameOf(item.message)"
             :is-group="isGroup"
             :receipt="receiptOf(item.message)"
@@ -710,6 +719,8 @@ onMounted(() => {
         :status="item.status"
         :retrying="item.retrying"
         :offline="offline"
+        :show-avatar="showAvatars === true"
+        :self-avatar-file-id="selfAvatarFileId"
         :mention-names="mentionNames ?? []"
         :self-display-name="selfDisplayName ?? ''"
         @retry="emit('retry', item.clientMsgId)"

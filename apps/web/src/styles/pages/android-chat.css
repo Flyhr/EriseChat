@@ -2,8 +2,8 @@
    仅在 Android 调用处生效：不改 ConversationList / ConversationItem / SearchInput 的默认样式，
    共用组件的 props、emit、职责保持原样。 */
 
-/* 列表页透出布局层渐变背板；聊天详情页保持原画布。 */
-.chat-page:not(.chat-page--conversation) {
+/* 列表和聊天详情共用布局层渐变背板。 */
+.chat-page {
   background: transparent;
 }
 
@@ -234,23 +234,22 @@
 /* ===== 会话详情页（顶栏与输入区外壳对齐参考图）=====
    只覆盖 AndroidChat 调用处的共用组件样式；Web / Windows 聊天页不受影响。 */
 
-/* 页面与消息区透出布局层渐变背板，替换原画布与聊天区自带渐变。 */
-.chat-page--conversation {
-  background: transparent;
-}
-
 .chat-page--conversation :deep(.chat-page__chat) {
   background: transparent;
 }
 
-/* 顶栏：去实色白条，改为半透明条底 + 圆形浮钮。 */
+/* 顶栏与消息区共用背景，避免模糊滤镜将「更多」菜单困在独立层叠上下文中。 */
 .chat-page--conversation :deep(.ec-chat-header) {
   height: auto;
   gap: var(--ec-space-2);
   padding: var(--ec-space-2) var(--ec-space-3);
-  border-bottom: 1px solid var(--ec-border-soft);
-  background: var(--ec-chrome-surface);
-  backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: none;
+  background: transparent;
+}
+
+/* 顶栏是纵向 flex 子项，菜单展开时沿用菜单层级，覆盖后面的消息与输入浮层。 */
+.chat-page--conversation :deep(.ec-chat-header:has(.ec-chat-header__menu)) {
+  z-index: 30;
 }
 
 .chat-page--conversation :deep(.ec-chat-header__back) {
@@ -284,15 +283,12 @@
   font-size: var(--ec-font-size-mobile-header);
 }
 
-/* 输入区：半透明条底。基础输入态收成单行胶囊并浮出左右圆钮；
+/* 输入区沿用透明外层，基础输入态收成单行胶囊并浮出左右圆钮；
    带附件、回复、录音、上传状态等块时回退原卡片布局，避免块内容被胶囊挤压。 */
 .chat-page--conversation :deep(.send-box) {
   position: relative;
   padding: var(--ec-space-2) var(--ec-space-3)
     calc(var(--ec-space-2) + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--ec-border-soft);
-  background: var(--ec-chrome-surface);
-  backdrop-filter: blur(18px) saturate(140%);
 }
 
 .chat-page--conversation
@@ -447,5 +443,65 @@
   margin-left: 0;
   border-radius: var(--ec-radius-full);
   box-shadow: var(--ec-shadow-sm);
+}
+
+/* 批次 B：消息区对齐参考图——无尾角大圆角气泡、两侧头像底对齐、日期分隔去掉胶囊底。 */
+.chat-page--conversation :deep(.message-row) {
+  gap: var(--ec-space-2);
+}
+
+/* 头像与气泡底边对齐（body 末尾可能带 meta 行，用 6px 近似参考图位置）。 */
+.chat-page--conversation :deep(.message-row__avatar) {
+  align-self: flex-end;
+  margin-bottom: 6px;
+}
+
+.chat-page--conversation :deep(.message-row__body) {
+  gap: 3px;
+  max-width: min(560px, 80%);
+}
+
+.chat-page--conversation :deep(.message-row__sender) {
+  padding-left: 1px;
+  font-size: var(--ec-font-size-secondary);
+  line-height: 1.4;
+}
+
+.chat-page--conversation :deep(.message-bubble) {
+  padding: 11px 14px 7px;
+  border: 1px solid var(--ec-bubble-other-border-soft);
+  border-radius: var(--ec-radius-bubble-android);
+  background: var(--ec-bubble-other-surface);
+  box-shadow: none;
+}
+
+.chat-page--conversation :deep(.message-bubble--self) {
+  border-color: transparent;
+  background: var(--ec-bubble-self-surface);
+}
+
+/* 媒体卡仍不套气泡（§14.3），只清掉圆角、内边距与底色。 */
+.chat-page--conversation :deep(.message-bubble--plain) {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.chat-page--conversation :deep(.message-bubble__footer) {
+  margin-top: 3px;
+}
+
+.chat-page--conversation :deep(.message-list__date) {
+  margin: 2px 0;
+  padding: 0;
+  background: none;
+  color: var(--ec-text-secondary);
+  font-size: var(--ec-font-size-secondary);
+}
+
+.chat-page--conversation :deep(.message-list__unread) {
+  color: var(--ec-text-secondary);
 }
 

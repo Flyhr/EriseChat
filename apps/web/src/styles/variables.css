@@ -48,6 +48,10 @@
   --ec-bubble-self-border: transparent; /* 纯色气泡不描边 */
   --ec-bubble-other: #ffffff; /* 对方气泡白色（D-05） */
   --ec-bubble-other-border: #d8dfe8; /* 对方气泡中性描边 */
+  /* Android 会话页：气泡叠在渐变背板上——对方半透明白、自己品牌渐变，统一 18px 无尾角。 */
+  --ec-bubble-other-surface: rgb(255 255 255 / 78%);
+  --ec-bubble-other-border-soft: rgb(255 255 255 / 55%);
+  --ec-bubble-self-surface: linear-gradient(135deg, #2066d0 0%, #1e56c3 100%);
   /* 无气泡媒体卡（文件/语音）：聊天底改为中性表面后，靠底色 + 描边区分层级。 */
   --ec-media-surface: #ffffff; /* 媒体卡底色 */
   --ec-media-surface-hover: #f8fafc; /* 媒体卡悬停底色 */
@@ -143,6 +147,7 @@
   --ec-bubble-padding: 10px 14px; /* 按 §3.2 正文 14px 与气泡圆角推导 */
   --ec-radius-bubble-mobile: 16px;
   --ec-radius-bubble-tail-mobile: 5px;
+  --ec-radius-bubble-android: 18px; /* Android 会话页：参考图的无尾角大圆角 */
 
   /* ==================== 阴影 / 焦点 / 禁用 / 动效 ==================== */
   --ec-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
