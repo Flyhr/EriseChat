@@ -486,11 +486,12 @@ export function useChatPage() {
     const conversationId = activeId.value
     if (!conversationId || reactionBusyIds.value.includes(message.messageId)) return
     if (typeof message.deletedAt === 'number') return
-    const accessToken = auth.accessToken
+    // 以账号而不是 accessToken 判定登录态：令牌刷新后仍是同一登录会话，响应不能丢弃。
+    const userId = auth.user?.userId ?? ''
     const serverOrigin = resolveServerOrigin()
     const isCurrent = () =>
       activeId.value === conversationId &&
-      auth.accessToken === accessToken &&
+      auth.user?.userId === userId &&
       resolveServerOrigin() === serverOrigin
     const mine = myReactionOf(message.reactions)
     reactionBusyIds.value = [...reactionBusyIds.value, message.messageId]

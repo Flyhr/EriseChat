@@ -7,7 +7,6 @@ import { conversationTitle, otherMemberOf } from '../core/conversationTitle'
 import { filterForwardTargets, forwardPreviewOf, MAX_FORWARD_COUNT } from '../core/forward'
 import { resolveApiBase } from '../core/config'
 import { friendlyError } from '../core/errorMessages'
-import { getAccessToken } from '../core/http'
 import { showToast } from '../core/toast'
 import { messagesApi } from '../api/messages'
 import { useConversationsStore } from '../stores/conversations'
@@ -31,7 +30,6 @@ interface ForwardItem {
 /** 批次开始时的身份快照：用于阻止切换账号/服务器后剩余消息以新身份发出。 */
 interface BatchIdentity {
   userId: string
-  token: string | null
   apiBase: string
 }
 
@@ -102,11 +100,10 @@ const keepBatchOnClose = computed(
   () => !contextLost.value && (result.value?.failed ?? 0) > 0,
 )
 
-/** 读取当前账号、令牌与服务器地址；每次请求前后都重新读取用于比对。 */
+/** 读取当前账号与服务器地址；每次请求前后都重新读取用于比对（令牌刷新不改变账号身份）。 */
 function captureIdentity(): BatchIdentity {
   return {
     userId: props.selfUserId,
-    token: getAccessToken(),
     apiBase: resolveApiBase(),
   }
 }
@@ -117,7 +114,6 @@ function identityChanged(): boolean {
   const current = captureIdentity()
   return (
     current.userId !== initial.userId ||
-    current.token !== initial.token ||
     current.apiBase !== initial.apiBase
   )
 }

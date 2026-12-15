@@ -58,18 +58,17 @@ async function loadPreview(): Promise<void> {
 
 /** 兑换发起时的登录身份；响应回来时用于判断期间是否退出登录、被踢、切换账号或服务器。 */
 interface JoinSession {
-  token: string | null
   userId: string
   origin: string
 }
 
 function captureSession(): JoinSession {
-  return { token: auth.accessToken, userId: auth.user?.userId ?? '', origin: resolveServerOrigin() }
+  return { userId: auth.user?.userId ?? '', origin: resolveServerOrigin() }
 }
 
 function isSameSession(session: JoinSession): boolean {
   return (
-    auth.accessToken === session.token &&
+    auth.accessToken !== null &&
     (auth.user?.userId ?? '') === session.userId &&
     resolveServerOrigin() === session.origin
   )
@@ -81,7 +80,7 @@ async function join(): Promise<void> {
   const currentToken = token.value
   if (!isInviteTokenLike(currentToken)) return
   const session = captureSession()
-  if (!session.token) return
+  if (!session.userId) return
   joining.value = true
   try {
     const conversation = await inviteLinksApi.join(currentToken)
