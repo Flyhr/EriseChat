@@ -14,7 +14,8 @@ namespace Chat.Server.Realtime;
 
 /// <summary>
 /// WebSocket 连接处理器（M1-06）：10 秒内必须收到 auth 首帧；认证成功后回 hello、登记连接；
-/// 同账号连接数超过上限（F-22，默认 3）时踢最早建立的连接，然后进入帧循环（客户端 ping → pong；其它已知但未实现的帧忽略并记 debug）。
+/// 同账号在线设备数超过上限（F-22，默认 3 台）时按设备最早连接时间整台踢除最早上线的设备（保留当前设备），
+/// 然后进入帧循环（客户端 ping → pong；其它已知但未实现的帧忽略并记 debug）。
 /// </summary>
 public sealed class WebSocketConnectionHandler
 {
@@ -91,12 +92,13 @@ public sealed class WebSocketConnectionHandler
             }
 
             var userId = authResult.UserId!;
-            // 记录注册前的在线状态，用于判定 presence 是否 0→1（单活动连接踢旧时不算重新上线）。
+            // 记录注册前的在线状态，用于判定 presence 是否 0→1（超限踢旧设备时不算重新上线）。
             var hadOnlineConnections = _connections.GetConnections(userId).Count > 0;
-            connection.MarkAuthenticated(userId, auth.DeviceId!.Trim(), authResult.SessionId, auth.CallCapabilities);
+            // 空 deviceId 保留空值，由 KickOverLimitAsync 按连接各自视为独立设备，不做合并。
+            connection.MarkAuthenticated(userId, auth.DeviceId?.Trim() ?? string.Empty, authResult.SessionId, auth.CallCapabilities);
             _connections.Register(connection);
 
-            // 多端在线（F-22）：连接数超过上限时，只踢「最早建立」的超额连接（先 kicked 再 close 4001）。
+            // 多端在线（F-22）：在线设备数超过上限时，按设备最早连接时间从早到晚整台踢除，且始终保留当前连接所属设备（先 kicked 再 close 4001）。
             await KickOverLimitAsync(connection, userId, connectionAborted);
 
             var hello = new HelloFrame(
@@ -549,31 +551,52 @@ public sealed class WebSocketConnectionHandler
 
     internal async Task KickOverLimitAsync(WsConnection newConnection, string userId, CancellationToken connectionAborted)
     {
-        // 注：newConnection 已登记，existing 包含它；只有总数超过上限时才踢，且按 ConnectedAt 升序取最早的超额连接。
+        // 注：newConnection 已登记，existing 包含它；同一 DeviceId 的多条连接合并计为 1 台设备，
+        // 空 DeviceId 按连接各自视为独立设备；设备按各自最早连接的时间升序排列。
         var existing = _connections.GetConnections(userId);
-        if (existing.Count <= _maxConnectionsPerUser)
+        var devices = existing
+            .GroupBy(GetDeviceKey)
+            .Select(deviceConnections => deviceConnections
+                .OrderBy(oldConnection => oldConnection.ConnectedAt)
+                .ThenBy(oldConnection => oldConnection.ConnectionId, StringComparer.Ordinal)
+                .ToArray())
+            .OrderBy(deviceConnections => deviceConnections[0].ConnectedAt)
+            .ThenBy(deviceConnections => deviceConnections[0].ConnectionId, StringComparer.Ordinal)
+            .ToArray();
+        if (devices.Length <= _maxConnectionsPerUser)
         {
             return;
         }
 
-        var overflow = existing
-            .Where(oldConnection => !ReferenceEquals(oldConnection, newConnection))
-            .OrderBy(oldConnection => oldConnection.ConnectedAt)
-            .ThenBy(oldConnection => oldConnection.ConnectionId, StringComparer.Ordinal)
-            .Take(existing.Count - _maxConnectionsPerUser)
-            .ToArray();
-
-        foreach (var oldConnection in overflow)
+        // 只踢非当前设备（绝不踢当前连接所属设备，含其已有连接）；从最早设备起整台踢，直到设备数不超过上限。
+        var overflowDevices = devices
+            .Where(deviceConnections => !deviceConnections.Any(oldConnection => ReferenceEquals(oldConnection, newConnection)))
+            .Take(devices.Length - _maxConnectionsPerUser);
+        foreach (var deviceConnections in overflowDevices)
         {
-            _connections.Unregister(oldConnection);
-            _logger.LogInformation(
-                "多端在线：账号连接数超过上限 {Limit}，踢下线最早连接 {OldConnectionId}（用户 {UserId}，新连接 {NewConnectionId}）",
-                _maxConnectionsPerUser,
-                oldConnection.ConnectionId,
-                userId,
-                newConnection.ConnectionId);
-            await oldConnection.KickAsync($"账号连接数超出上限（最多 {_maxConnectionsPerUser} 端同时在线）", connectionAborted);
+            foreach (var oldConnection in deviceConnections)
+            {
+                _connections.Unregister(oldConnection);
+                _logger.LogInformation(
+                    "多端在线：账号在线设备数超过上限 {Limit}，踢下线最早设备的连接 {OldConnectionId}（用户 {UserId}，新连接 {NewConnectionId}）",
+                    _maxConnectionsPerUser,
+                    oldConnection.ConnectionId,
+                    userId,
+                    newConnection.ConnectionId);
+                await oldConnection.KickAsync($"账号在线设备数超出上限（最多 {_maxConnectionsPerUser} 台设备同时在线）", connectionAborted);
+            }
         }
+    }
+
+    /// <summary>
+    /// 设备分组键：同一非空 DeviceId 归为一台设备；空/缺省 DeviceId 按 ConnectionId 各自成组，不与其他未知设备合并。
+    /// </summary>
+    private static (string? DeviceId, string? ConnectionId) GetDeviceKey(WsConnection connection)
+    {
+        var deviceId = connection.DeviceId?.Trim();
+        return string.IsNullOrEmpty(deviceId)
+            ? (null, connection.ConnectionId)
+            : (deviceId, null);
     }
 
     private async Task CloseForTooLargeAsync(WsConnection connection, CancellationToken cancellationToken)

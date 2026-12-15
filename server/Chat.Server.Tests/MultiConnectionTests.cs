@@ -59,7 +59,7 @@ public sealed class MultiConnectionTests
             Assert.Equal(3, connections.GetConnections("user-1").Count);
             Assert.Contains(first.Socket.SentTexts, text => text.Contains("\"type\":\"kicked\"", StringComparison.Ordinal));
             // FrameCodec 会把中文转义为 \uXXXX，因此关闭描述（未转义）里断言原因文案。
-            Assert.Contains("账号连接数超出上限", first.Socket.CloseDescriptionValue ?? string.Empty, StringComparison.Ordinal);
+            Assert.Contains("账号在线设备数超出上限", first.Socket.CloseDescriptionValue ?? string.Empty, StringComparison.Ordinal);
             Assert.Equal((WebSocketCloseStatus)WsCloseCodes.Kicked, first.Socket.CloseStatusValue);
             Assert.Empty(second.Socket.SentTexts);
             Assert.Empty(third.Socket.SentTexts);
