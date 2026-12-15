@@ -49,6 +49,38 @@ export function mountClient(layout: Component, pages: ClientPages): void {
     void clearAllData()
   }
 
+  function cleanupAndLeave(notice: string): void {
+    cleanupSession()
+    if (router.currentRoute.value.name !== 'login') {
+      void router.replace({ name: 'login', query: { notice } })
+    }
+  }
+
+  // 4002 每次连接最多刷新并重连一次；认证成功后重置，避免协议不兼容等持续 4002 造成刷新/重连死循环。
+  let wsAuthRetryUsed = false
+  chatWs.on('statechange', (state) => {
+    if (state === 'authed') wsAuthRetryUsed = false
+  })
+
+  async function retryAfterAuthClose(): Promise<void> {
+    const tokenBefore = auth.accessToken
+    let refreshed = false
+    try {
+      refreshed = await auth.refreshSession()
+    } catch {
+      // 暂时性刷新失败也按 4002 约定清理并回登录页，不保留不稳定的旧连接。
+      refreshed = false
+    }
+    if (refreshed && auth.accessToken !== null) {
+      chatWs.setAuth(auth.accessToken, auth.deviceId)
+      chatWs.connect()
+      return
+    }
+    // 刷新期间本标签页已完成新登录：不清理新会话；否则清理本标签页并回登录页。
+    if (auth.accessToken !== null && auth.accessToken !== tokenBefore) return
+    cleanupAndLeave('登录已失效，请重新登录')
+  }
+
   // 会话被移出/主动退出（conv.updated.removedConversationIds）时清理对应草稿：
   // 否则该会话的草稿会永久留在 localStorage，重新入群/重建单聊后又冒出来。
   // 注册放在入口装配层，drafts store 保持只依赖存储层，不反向依赖 conversations store。
@@ -56,19 +88,20 @@ export function mountClient(layout: Component, pages: ClientPages): void {
 
   // 401 统一处理（M2-02/M3-00）：清登录态与缓存并回 /login；/auth/* 登录类接口自身 401 由页面提示，不在此跳转。
   setUnauthorizedHandler(() => {
-    cleanupSession()
-    if (router.currentRoute.value.name !== 'login') {
-      void router.replace({ name: 'login', query: { notice: '登录已失效，请重新登录' } })
-    }
+    cleanupAndLeave('登录已失效，请重新登录')
   })
 
-  // 被踢下线（4001）/认证类致命关闭（4002）：清会话回登录页并提示（protocol.md §1、M3-00）。
+  // 被踢下线（4001）不刷新，直接清会话回登录页；认证类致命关闭（4002）先刷新并重连一次，
+  // 刷新失败或重连后仍 4002 才清会话回登录页（protocol.md §1、M3-00）。
   chatWs.on('fatalClose', ({ code }) => {
-    cleanupSession()
-    const notice = code === 4001 ? '账号连接数已达上限，请重新登录' : '登录已失效，请重新登录'
-    if (router.currentRoute.value.name !== 'login') {
-      void router.replace({ name: 'login', query: { notice } })
+    if (code === 4002 && !wsAuthRetryUsed) {
+      wsAuthRetryUsed = true
+      void retryAfterAuthClose()
+      return
     }
+    cleanupAndLeave(
+      code === 4001 ? '账号在线设备数已达上限，请重新登录' : '登录已失效，请重新登录',
+    )
   })
 
   app.mount('#app')

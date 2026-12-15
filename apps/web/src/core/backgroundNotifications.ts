@@ -10,6 +10,8 @@ export interface BackgroundNotifyConfig {
   apiBase: string
   wsUrl: string
   token: string
+  /** 刷新令牌：原生侧在 access 过期/WS 认证失败时续期；旧服务端/旧存储可能为空串。 */
+  refreshToken: string
   deviceId: string
   userId: string
   /** true 表示用户在设置页显式开启；自动同步传 false，服务被终止后不自动恢复。 */

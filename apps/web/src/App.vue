@@ -58,6 +58,8 @@ const wsState = ref<WsState>(chatWs.state)
 let unsubscribe: (() => void) | null = null
 let unsubscribeNotificationClick: (() => void) | null = null
 let unsubscribeBackgroundClick: (() => void) | null = null
+let sessionRefreshTimer: ReturnType<typeof setInterval> | null = null
+const SESSION_REFRESH_CHECK_MS = 5 * 60 * 1000
 
 const isBlankLayout = computed(() => route.meta.layout === 'blank')
 
@@ -119,6 +121,7 @@ function backgroundNotifyConfig(): BackgroundNotifyConfig | null {
     apiBase: resolveAbsoluteApiBase(),
     wsUrl: resolveWsUrl(),
     token: auth.accessToken,
+    refreshToken: auth.refreshToken ?? '',
     deviceId: auth.deviceId,
     userId: auth.user.userId,
     // 登录/切账号触发的自动同步不是用户主动开启：服务被终止后不得自动重建。
@@ -164,8 +167,14 @@ async function reconcileAndroidBackgroundNotifications(): Promise<void> {
 
 function onVisibilityChange(): void {
   if (document.visibilityState === 'visible') {
+    refreshSessionIfNeeded()
     void reconcileAndroidBackgroundNotifications()
   }
+}
+
+/** 仅当 access 临近到期且 refresh 可用时续期；单飞与频率控制由 auth store 保证。 */
+function refreshSessionIfNeeded(): void {
+  void auth.refreshIfNeeded().catch(() => undefined)
 }
 
 onMounted(() => {
@@ -197,6 +206,9 @@ onMounted(() => {
   })
   void consumeAndroidPendingClick()
   void syncAndroidBackgroundNotifications()
+  // 启动恢复后 access 已过期/临近过期时立即续期，之后定时检查。
+  refreshSessionIfNeeded()
+  sessionRefreshTimer = setInterval(refreshSessionIfNeeded, SESSION_REFRESH_CHECK_MS)
   document.addEventListener('visibilitychange', onVisibilityChange)
   document.addEventListener('keydown', onGlobalKeydown)
 })
@@ -207,10 +219,19 @@ watch(
     [
       auth.user?.userId ?? '',
       auth.accessToken ?? '',
+      auth.refreshToken ?? '',
       auth.isLoggedIn ? resolveAbsoluteApiBase() : '',
     ].join('|'),
   () => {
     void syncAndroidBackgroundNotifications()
+  },
+)
+
+// 令牌刷新后同步 WS 认证信息：后续重连使用新 token；4002 刷新重连由 bootstrap 显式 setAuth 后立即连接。
+watch(
+  () => auth.accessToken,
+  (token) => {
+    chatWs.setAuth(token, auth.deviceId)
   },
 )
 
@@ -267,6 +288,10 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  if (sessionRefreshTimer !== null) {
+    clearInterval(sessionRefreshTimer)
+    sessionRefreshTimer = null
+  }
   document.removeEventListener('visibilitychange', onVisibilityChange)
   document.removeEventListener('keydown', onGlobalKeydown)
   unsubscribe?.()

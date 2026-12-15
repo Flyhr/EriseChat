@@ -51,9 +51,30 @@ export function getAccessToken(): string | null {
   return accessTokenProvider()
 }
 
-/** F-35：非 fetch 链路收到 401 时触发统一的登录态清理（上传接口不属于 /auth/*）。 */
+/** 刷新令牌回调：由 auth store 注册（单飞刷新），core 不反向依赖 store。 */
+let sessionRefresher: (() => Promise<boolean>) | null = null
+
+export function setSessionRefresher(refresher: (() => Promise<boolean>) | null): void {
+  sessionRefresher = refresher
+}
+
+/** F-35：非 fetch 链路收到 401 时先尝试刷新一次；明确失效或未接入刷新时走统一清理。 */
 export function notifyUnauthorized(): void {
-  unauthorizedHandler?.()
+  const refresher = sessionRefresher
+  if (!refresher) {
+    unauthorizedHandler?.()
+    return
+  }
+  void refresher().then(
+    (refreshed) => {
+      if (refreshed) return
+      // 只在本标签页会话已清空时清理；被新登录替换的旧标签页保留新会话存储。
+      if (getAccessToken() === null) unauthorizedHandler?.()
+    },
+    () => {
+      // 网络/5xx 等暂时性错误或会话已被替换：不强制登出，保留 refreshToken 供稍后重试。
+    },
+  )
 }
 
 // 401 统一处理（M2-02）：core 不反向依赖 store/router，由应用入口注册回调（project-overview.md §10）。
@@ -114,24 +135,13 @@ async function send(path: string, options: RequestOptions, acceptJson: boolean):
     auth = true,
   } = options
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-  const onExternalAbort = (): void => controller.abort()
-  signal?.addEventListener('abort', onExternalAbort, { once: true })
-
-  const finalHeaders: Record<string, string> = acceptJson
-    ? { Accept: 'application/json', ...headers }
-    : { ...headers }
-  const token = auth ? accessTokenProvider() : null
-  if (token) finalHeaders.Authorization = `Bearer ${token}`
-
   let payload: BodyInit | undefined
+  const hasJsonBody = body !== undefined && !(body instanceof FormData)
   if (body !== undefined) {
     if (body instanceof FormData) {
       // 交给浏览器设置 multipart boundary，不要手写 Content-Type。
       payload = body
     } else {
-      finalHeaders['Content-Type'] = 'application/json'
       payload = JSON.stringify(body)
     }
   }
@@ -139,39 +149,65 @@ async function send(path: string, options: RequestOptions, acceptJson: boolean):
   const url = buildUrl(path, query)
   assertReachableUrl(url)
 
-  try {
-    const response = await fetch(url, {
-      method,
-      headers: finalHeaders,
-      body: payload,
-      signal: controller.signal,
-    })
-
-    if (!response.ok) {
-      // 401：token 失效/被撤销 → 清登录态并回登录页（认证接口自身 401 只抛错给页面提示）。
-      // 旧请求的 401 不能清掉新登录态：只有 Bearer token 仍是当前 token 时才退出登录。
-      if (
-        response.status === 401 &&
-        auth &&
-        unauthorizedHandler !== null &&
-        !isAuthEndpoint(path) &&
-        getAccessToken() === token
-      ) {
-        unauthorizedHandler()
+  /** 单次 fetch：每次重试独立超时与中止监听，避免第一次请求的定时器拖到刷新阶段。 */
+  async function fetchOnce(token: string | null): Promise<Response> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    const onExternalAbort = (): void => controller.abort()
+    signal?.addEventListener('abort', onExternalAbort, { once: true })
+    const finalHeaders: Record<string, string> = acceptJson
+      ? { Accept: 'application/json', ...headers }
+      : { ...headers }
+    if (token) finalHeaders.Authorization = `Bearer ${token}`
+    if (hasJsonBody) finalHeaders['Content-Type'] = 'application/json'
+    try {
+      return await fetch(url, {
+        method,
+        headers: finalHeaders,
+        body: payload,
+        signal: controller.signal,
+      })
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        throw new Error('请求超时或已取消')
       }
-      throw new ApiError(response.status, await readErrorBody(response))
+      throw error instanceof Error ? error : new Error(String(error))
+    } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onExternalAbort)
     }
-    return response
-  } catch (error) {
-    if (error instanceof ApiError) throw error
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new Error('请求超时或已取消')
-    }
-    throw error instanceof Error ? error : new Error(String(error))
-  } finally {
-    clearTimeout(timer)
-    signal?.removeEventListener('abort', onExternalAbort)
   }
+
+  // 普通鉴权接口 401 最多刷新并重试一次；/auth/*（含 /auth/refresh、登录、注销）401 只抛错。
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const token = auth ? accessTokenProvider() : null
+    const response = await fetchOnce(token)
+    if (response.ok) return response
+    const error = new ApiError(response.status, await readErrorBody(response))
+    if (response.status !== 401 || !auth || isAuthEndpoint(path)) throw error
+
+    if (attempt === 0 && token !== null && sessionRefresher !== null && accessTokenProvider() === token) {
+      let refreshed = false
+      try {
+        refreshed = await sessionRefresher()
+      } catch {
+        // 暂时性错误（网络/5xx）或刷新期间会话已被替换：不强制登出，保留 refresh 供稍后重试。
+        throw error
+      }
+      if (refreshed) continue
+      // 明确失效：store 已清空本标签页会话；仅当令牌未被新登录替换时才走统一清理。
+      if (accessTokenProvider() === null) unauthorizedHandler?.()
+      throw error
+    }
+
+    // 401：token 失效/被撤销 → 清登录态并回登录页（认证接口自身 401 只抛错给页面提示）。
+    // 旧请求的 401 不能清掉新登录态：只有 Bearer token 仍是当前 token 时才退出登录。
+    if (unauthorizedHandler !== null && accessTokenProvider() === token) {
+      unauthorizedHandler()
+    }
+    throw error
+  }
+  throw new Error('请求失败')
 }
 
 /** 发送 REST 请求并解析 JSON；非 2xx 抛 ApiError（204 返回 undefined）。 */

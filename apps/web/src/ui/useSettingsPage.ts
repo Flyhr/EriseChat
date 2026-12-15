@@ -186,7 +186,7 @@ const backgroundStatusText = computed(() => {
   if (status?.running) return status.connected ? '正在接收新消息' : '正在连接'
   switch (status?.stopReason) {
     case 'foreground_service_timeout': return '后台时限已到，请重新开启'
-    case 'kicked': return '连接数已达上限，请检查登录设备'
+    case 'kicked': return '在线设备数已达上限，请检查登录设备'
     case 'auth_failed':
     case 'auth_closed': return '登录已失效，请重新登录'
     case 'protocol_mismatch': return '版本不兼容，请检查更新'
@@ -518,9 +518,15 @@ async function confirmLogout(): Promise<void> {
   if (loggingOut.value) return
   loggingOut.value = true
   try {
-    await authApi.logout()
-  } catch {
-    // token 已过期/网络异常时服务端会话可能已失效；本地清理照常进行。
+    // access 过期或临近过期时先续期，确保注销请求能撤销当前会话。
+    await auth.refreshIfNeeded().catch(() => false)
+    if (auth.accessToken) {
+      try {
+        await authApi.logout()
+      } catch {
+        // token 已过期/网络异常时服务端会话可能已失效；本地清理照常进行。
+      }
+    }
   } finally {
     chatWs.disconnect(1000, 'logout')
     auth.clearSession()
@@ -729,6 +735,7 @@ async function toggleAndroidBackgroundNotifications(): Promise<void> {
       apiBase: resolveAbsoluteApiBase(),
       wsUrl: resolveWsUrl(),
       token: auth.accessToken,
+      refreshToken: auth.refreshToken ?? '',
       deviceId: auth.deviceId,
       userId: auth.user.userId,
       // 设置页开关是用户明确操作：服务被终止后允许用户在下次操作时重新开启。
