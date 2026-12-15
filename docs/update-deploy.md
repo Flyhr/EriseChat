@@ -25,8 +25,24 @@
 - 开发机工作区干净（工作区改动不会进入源码包）：`git status --short` 无输出；
 - 服务器环境（2026-10-29 已核查）：**Ubuntu Server 26.04.1 LTS**、**Docker Engine 29.1.3**、**Docker Compose 2.40.3**、Tailscale 1.104.4、UFW 已启用、DaoCloud 镜像加速生效；`curl` / `python3` 已装，**未装 `unzip`**（§3 用 python3 解压）；
 - 权限：若 `docker ps` 报 `permission denied`，先 `sudo usermod -aG docker ggbond` 并重新登录；`sudo` 需要密码，命令前加 `sudo`；
-- 配置项（JWT/SMTP/端口）在 `/opt/erisechat/.env`（权限 600），重新部署会**复用**该文件，不会被覆盖；
+- 配置项（JWT/SMTP/端口）在 `/opt/erisechat/.env`（权限 600），重新部署会**复用**该文件，不会被覆盖或自动迁移旧覆盖项（升级前必看 §1.1）；
 - 数据升级前先备份（§5）；协议/库表只允许向后兼容增量（AGENTS.md §2.7）。
+
+### 1.1 升级前检查现有 `.env` 是否残留显式覆盖
+
+`deploy.sh` 只在 `.env` 不存在时创建它，已有文件不会被重写。新部署的 `.env` 不写入 `Jwt__ExpireDays`、`Jwt__RefreshTokenDays`、`App__MaxConnectionsPerUser`，不设时才使用 `appsettings.json` 的默认值（access token 3 天、刷新令牌 30 天滑动、每账号最多 3 台在线设备，设备上限允许 1~10）；旧 `.env` 中显式设置的值仍优先，不会随新版本默认值自动迁移。`deploy.sh` 仅在 `Call__TurnSharedSecret` 为空时自动补写 TURN 密钥与默认 URL（密钥已存在而 URL 缺失不会自动补）。
+
+升级前在服务器上检查（不会打印密钥值）：
+
+```bash
+sudo grep -nE '^(Jwt__ExpireDays|Jwt__RefreshTokenDays|App__MaxConnectionsPerUser)=' /opt/erisechat/.env || true
+sudo grep -n '^Call__TurnUrls__' /opt/erisechat/.env || true
+sudo grep -c '^Call__TurnSharedSecret=.' /opt/erisechat/.env || true
+```
+
+- 其中 `Jwt__ExpireDays=30` 是旧示例的 access token 覆盖值；若希望按当前默认的 3 天生效，必须删除该行或改为 `3`。
+- 需要调整刷新令牌天数或同时在线设备数时，显式写入 `Jwt__RefreshTokenDays=<天>`（最小 1）或 `App__MaxConnectionsPerUser=<1~10>`；未设置则用默认值。
+- TURN：按 [docs/deploy.md](deploy.md) §3.7 核对 `Call__TurnUrls__0/1`、`Call__TurnSharedSecret` 和 `Call__TurnCredentialTtlSeconds`（可选，默认 3600）。若只看到 secret 而没有 `Call__TurnUrls__*`，自动追加不会触发；请按当前 `TURN_LISTEN_IP` 手动补齐两条 URL（或仅在确认可更换密钥时清空 secret 后重新部署，让 `deploy.sh` 重新生成），再验证。不要把 secret 值输出到终端或日志。
 
 ---
 
@@ -98,7 +114,7 @@ ssh chat "sudo bash -lc 'cd /opt/erisechat/src && docker compose ps && docker co
 | 仅配置（SMTP/JWT/端口） | 编辑 `/opt/erisechat/.env` 后 `sudo SKIP_BUILD=1 bash /opt/erisechat/src/infra/docker/deploy.sh`（只重启，不重建） |
 
 上传新安装包示例：
-> 说明：本节及 §6 表中的 `1.1.1` 为**占位示例**，仅用于演示脚本参数；当前实际版本为 **1.2.0**。`APP_VERSION` 与产物文件名按实际发版版本替换。
+> 说明：本节及 §6 表中的 `1.1.1` 为**占位示例**，仅用于演示脚本参数；当前实际版本为 **1.3.0**。`APP_VERSION` 与产物文件名按实际发版版本替换。
 
 ```powershell
 scp EriseChat-Setup-1.1.1.exe chat:/tmp/
@@ -118,7 +134,7 @@ ssh chat "sudo ls -lt /var/backups/erisechat/ | head"
 ```
 
 - 备份产物：`/var/backups/erisechat/erisechat-YYYYmmdd-HHMM.tar.gz`（默认保留 30 份；异机同步用 `ERISECHAT_REMOTE=user@host:/path`）；
-- 需要 `sqlite3`（`sudo apt-get install -y sqlite3 rsync`）才能用 `VACUUM INTO` 生成一致快照（未装则退化为文件拷贝）；
+- 需要 `sqlite3`（`sudo apt-get install -y sqlite3 rsync`）才能用 `VACUUM INTO` 生成一致快照；未安装时脚本报错并以非 0 退出，不会降级为文件拷贝，也不会生成备份（异机同步另需 `rsync`）；
 - 每天自动备份可加 cron（详见 [docs/deploy.md](deploy.md) §6.1）；
 - 恢复步骤见 [docs/deploy.md](deploy.md) §6（恢复演练属于 M6 事项，内测前至少手动演练一次）。
 

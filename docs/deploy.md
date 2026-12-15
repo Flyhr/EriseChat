@@ -292,11 +292,13 @@ curl -s http://127.0.0.1:6580/api/calls/ice-servers -H "Authorization: Bearer <t
 docker exec erisechat-turn turnutils_uclient -u '<username>' -w '<credential>' -p 3478 -n 1 -m 1 -y <tailnet-ip>
 ```
 
+> `/api/calls/ice-servers` 返回非空只说明服务端已配置并签发了凭证，不代表 coturn 已监听或防火墙已放行。上线前必须用上面的 `turnutils_uclient` 或两台 tailnet 客户端做一次真实中继验证；同内网/同 Wi-Fi 下 P2P 能通不能证明 TURN 可用。
+
 常见问题：
 
 - `permission denied` 读不到配置：`turnserver.conf` 属主必须是容器运行用户（`nobody`，uid 65534），所在目录需可穿越。
 - 客户端拿不到 relay candidate：确认手机/桌面端 Tailscale 在线，且没有防火墙丢弃 `3478` 与 `50000-50100`。
-- 需要临时回退：`docker compose stop coturn`，`/api/calls/ice-servers` 返回空数组后客户端退回纯 P2P。
+- 需要临时停用中继：`docker compose stop coturn`。这只停止 coturn 进程，**不会清空 `/api/calls/ice-servers`**（该接口只按 `.env` 的 `Call__TurnUrls`/`Call__TurnSharedSecret` 签发凭证）；客户端仍会拿到 TURN 配置并继续尝试 P2P/中继，同一会话还可能沿用已缓存的凭证。此时 P2P 仍会被尝试，但双方只能依赖中继的通话会建立失败或中断；不要把它当作已切回纯 P2P。恢复用 `docker compose start coturn`，再复查端口与真实中继。
 
 ## 4. 配置项（/opt/erisechat/.env）
 
@@ -315,6 +317,7 @@ Docker 部署统一用 `/opt/erisechat/.env` 注入环境变量（该文件权�
 | `App__RegistrationEnabled` / `App__AllowedEmailDomains` | 是否开放注册 / 允许邮箱域名白名单（空=不限） |
 | `App__ProtocolVersion` | 协议版本（保持 1） |
 | `App__MaxConnectionsPerUser` | 每账号最大同时在线设备数（默认 3，限制 1~10；同一 `deviceId` 的多条连接合并计为一台，超限整台踢除最早设备，F-22） |
+| `Call__TurnCredentialTtlSeconds` | TURN 临时凭证有效期（秒），默认 3600，限制 60~86400；仅在配置了 TURN 时生效 |
 
 修改后重新执行部署脚本生效（**不要用 `docker compose restart`**，它不会重读 `.env`）：
 
@@ -324,6 +327,7 @@ sudo SKIP_BUILD=1 bash /opt/erisechat/src/infra/docker/deploy.sh
 
 > 容器内数据目录已由 compose 固定为 `/data`（`App__DataDirectory=/data`），无需改动；
 > 若确要改路径，同步改 compose 的 `volumes` 与 `environment` 后重建。
+> 升级已有部署时，不要假设新默认值会覆盖旧 `.env`；先按 [docs/update-deploy.md](update-deploy.md) §1.1 检查残留的 `Jwt__ExpireDays`、`Jwt__RefreshTokenDays`、`App__MaxConnectionsPerUser` 等显式覆盖。
 
 ---
 
@@ -553,11 +557,15 @@ SQLite 已启用 WAL；备份用 `VACUUM INTO`。确认没有第二个进程直�
 - [ ] `docker compose ps` 显示 `healthy`；`/api/health` 返回 200、`version` 与 `db: ok`；隔离实例上模拟数据库不可用时应返回 503，且 healthcheck 转为 `unhealthy`（批次 A 静态改动，隔离实例验证待执行）。
 - [ ] `ss -ltnp` 确认 6580 仅绑定 `127.0.0.1`。
 - [ ] `/opt/erisechat/.env` 权限 600、无软链接；JWT 密钥为随机值；SMTP 密码只在 .env。
+- [ ] 已按 [docs/update-deploy.md](update-deploy.md) §1.1 检查现有 `.env` 的显式覆盖（如旧 `Jwt__ExpireDays=30` 应按本轮预期删除或改为 `3`）；`Jwt__RefreshTokenDays` 未设时为 30 天滑动续期，`App__MaxConnectionsPerUser` 未设时为 3 台（允许 1~10）。抽查 access token 到期后能由 refresh 自动续期；超限只整台踢除最早设备，同一 `deviceId` 的多条连接只计 1 台。
+- [ ] `/api/version` 返回 200 且 `version`、`webVersion` 均为 `"1.3.0"`；`webVersion` 为 `null` 说明镜像内缺少 `wwwroot/web-version.json`，应停止上线并重打镜像。
 - [ ] HTTPS 入口可用（Tailscale Serve 或 Caddy），Web 端可完成注册/登录/收发消息。
 - [ ] SMTP 已配置并实测收到验证码（§5）。
 - [ ] 管理员账号已提权（§3.5）。
 - [ ] 备份已跑通一次并在 `/var/backups/erisechat` 生成产物；恢复演练已完成（§6.2）。另需抽查：缺 `sqlite3` 时脚本非 0 退出、不留半成品归档；归档内 `chat.db` 通过 `integrity_check`，附件与权限可恢复（批次 A 静态改动，隔离实例演练待执行）。
-- [ ] `/download` 页可下载 1.1.0 安装包；覆盖安装不影响服务端数据。
+- [ ] 启用 TURN 时：`docker compose ps` 含 `erisechat-turn`；用已登录 token 请求 `/api/calls/ice-servers` 返回非空 `urls`、`username`、`credential`；再用返回凭据执行 `turnutils_uclient`（§3.7）及跨网络两端真实通话验证中继成功。未配置时接口返回 `[]`、客户端仅尝试 P2P，不能据此认定公网通话可用；接口非空也不等于 TURN 已生效。
+- [ ] `/opt/erisechat/data/downloads/` 已上传最终 1.3.0 安装包；`/download` 页可下载 `EriseChat-Setup-1.3.0.exe`、`EriseChat-1.3.0.apk`；核对 `/api/version.artifacts` 的版本、文件名、大小、SHA-256 与实物一致。桌面更新源 `latest.yml` 的版本、条目、SHA-512 与 1.3.0 exe 一致；不要在下载目录遗留错误的旧/混版产物，以免按修改时间被选为“最新”。覆盖安装不改变服务端数据。
+- [ ] 客户端设置页「检查更新」已点测：先确认 `/api/version.webVersion` 非空；Electron 正式包要求 HTTPS 更新源，Android 要求 `artifacts.android.version` 高于当前安装版本且 APK 的 SHA-256 有效。同版本只应提示「已是最新版本」，验证“可下载并安装”需用更高版本产物（如临时 9.9.9），不能把同版本无更新提示当作更新流程通过。
 - [ ] 日志无 token/密码/验证码明文；`docker logs` 无异常堆栈。
 
 ---

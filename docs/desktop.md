@@ -8,9 +8,9 @@
 
 | 项 | 值 |
 |---|---|
-| 安装包 | `EriseChat-Setup-1.2.0.exe`（NSIS，当前用户安装、免代码签名） |
+| 安装包 | `EriseChat-Setup-1.3.0.exe`（NSIS，当前用户安装、免代码签名） |
 | 产物位置 | `apps/desktop/dist/`（不入库）；分发时复制到服务端 `data/downloads/`，经 `GET /download` 提供下载 |
-| 本机当前文件 | `data/downloads/EriseChat-Setup-1.2.0.exe`，121,376,785 B，SHA256 `b5a08505c5b43d4563fab0dc569ece7172ef5a2a6af47f5f2da6317465d6d651`（1.2.0 命名统一后重打；FileVersion/ProductVersion 1.2.0，重新打包后会变，以文件/打包输出为准）。历史基线：1.1.0（121,366,029 B）与 1.0.0（121,290,773 B）的旧名安装包仍保留在 `data/downloads/`（文件名沿用发布时的旧前缀），但旧名前缀不再被 `GET /download` 白名单识别、不作为回滚路径 |
+| 本机当前文件 | 1.3.0 产物：`apps/desktop/dist/EriseChat-Setup-1.3.0.exe`，121,838,278 B，SHA256 `2ab371b84de23de5cee4dcc8d07b7ca58505ac311a8f532c8c84681af37f6041`（2026-12-07 打包，FileVersion/ProductVersion 1.3.0；重新打包后会变，以文件/打包输出为准）。分发时复制到 `data/downloads/`，当前本机 `data/downloads/` 为空。历史基线：1.2.0（121,376,785 B，SHA256 `b5a08505…d651`）、1.1.0（121,366,029 B）与 1.0.0（121,290,773 B） |
 | 应用标识 | `appId=com.erisechat.desktop`，产品名 `EriseChat` |
 | 包内容 | Electron 主进程/预加载脚本 + `apps/web` 构建产物（以 `resources/web-dist/` 随安装包分发） |
 | 最低系统 | Windows 10/11 x64（Electron 45 运行时自带，无需安装 .NET/Node） |
@@ -92,7 +92,7 @@ cd apps/web && npm run build && cd ../..
 cd apps/desktop
 npm install          # 首次
 npm run build        # tsc 编译 electron/ → dist-electron/
-npm run dist         # electron-builder --win nsis → apps/desktop/dist/EriseChat-Setup-1.2.0.exe
+npm run dist         # electron-builder --win nsis → apps/desktop/dist/EriseChat-Setup-1.3.0.exe
 ```
 
 - 打包配置 `apps/desktop/electron-builder.yml`：`appId`、产品名、NSIS 每用户安装（`oneClick: false`、`perMachine: false`、可改目录、桌面/开始菜单快捷方式）、`artifactName` 固定为 `EriseChat-Setup-${version}.${ext}`、`extraResources` 把 **`apps/web/dist/file`**（壳产物，基路径 `./`）复制为安装包内 `resources/web-dist/`、`build/icon.ico` 作为 exe 图标与托盘图标。不能改用 `dist/web`：那是给服务端同域托管用的绝对基路径产物，`file://` 下会白屏。
@@ -105,20 +105,20 @@ npm run dist         # electron-builder --win nsis → apps/desktop/dist/EriseCh
 
 ### 版本号规则
 
-三端与服务端版本保持一致：`apps/web/package.json`、`apps/desktop/package.json`、`apps/mobile/android/app/build.gradle`、服务端发布版本号（`publish-linux.sh <版本>`）统一修改；安装包文件名随之变成 `EriseChat-Setup-<版本>.exe`。当前为 `1.2.0`。
+三端与服务端版本保持一致：`apps/web/package.json`、`apps/desktop/package.json`、`apps/mobile/android/app/build.gradle`、服务端发布版本号（`publish-linux.sh <版本>`）统一修改；安装包文件名随之变成 `EriseChat-Setup-<版本>.exe`。当前为 `1.3.0`。
 
 ## 6. 静态校验（可选）
 
 ```bash
 # Git Bash
-sha256sum data/downloads/EriseChat-Setup-1.2.0.exe
-ls -l data/downloads/EriseChat-Setup-1.2.0.exe
+sha256sum data/downloads/EriseChat-Setup-1.3.0.exe
+ls -l data/downloads/EriseChat-Setup-1.3.0.exe
 
 # Windows PowerShell
-Get-FileHash .\data\downloads\EriseChat-Setup-1.2.0.exe -Algorithm SHA256
+Get-FileHash .\data\downloads\EriseChat-Setup-1.3.0.exe -Algorithm SHA256
 ```
 
-对照基线（1.2.0）：大小 121,376,785 B、SHA256 `b5a08505…d651`、FileVersion/ProductVersion 1.2.0；重新打包后两者都会变化，以打包输出为准。也可在「控制面板 → 程序和功能」或安装向导中核对版本 1.2.0。历史基线（1.1.0）：121,366,029 B、SHA256 `d075353e…204b1`；（1.0.0）：121,290,773 B、SHA256 `2ea45f7b…6f02f9e`。
+对照基线（1.3.0）：大小 121,838,278 B、SHA256 `2ab371b8…6041`、FileVersion/ProductVersion 1.3.0；重新打包后两者都会变化，以打包输出为准。也可在「控制面板 → 程序和功能」或安装向导中核对版本 1.3.0。历史基线（1.2.0）：121,376,785 B、SHA256 `b5a08505…d651`；（1.1.0）：121,366,029 B、SHA256 `d075353e…204b1`；（1.0.0）：121,290,773 B、SHA256 `2ea45f7b…6f02f9e`。
 
 ## 7. 验收清单（每次打包后建议过一遍）
 

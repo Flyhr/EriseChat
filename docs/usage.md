@@ -1,14 +1,14 @@
 # EriseChat 使用说明
 
-> 面向最终用户的安装与日常使用说明（适用版本 **1.2.0**）。服务器部署与升级见 [docs/deploy.md](deploy.md)、[docs/update-deploy.md](update-deploy.md)；仓库约束见 `AGENTS.md`。
+> 面向最终用户的安装与日常使用说明（适用版本 **1.3.0**）。服务器部署与升级见 [docs/deploy.md](deploy.md)、[docs/update-deploy.md](update-deploy.md)；仓库约束见 `AGENTS.md`。
 > 本工具**不提供端到端加密（E2EE）**：服务端可见消息内容，请勿用于传递敏感信息。
 
 ## 1. 获取安装包
 
-安装包由部署者提供，或从服务端的下载页 `https://<你的域名>/download` 获取。当前版本为 1.2.0：
+安装包由部署者提供，或从服务端的下载页 `https://<你的域名>/download` 获取。当前版本为 1.3.0：
 
-- Windows：`EriseChat-Setup-1.2.0.exe`（NSIS 安装包，免代码签名）
-- Android：`EriseChat-1.2.0.apk`（侧载安装，不上架应用商店）
+- Windows：`EriseChat-Setup-1.3.0.exe`（NSIS 安装包，免代码签名）
+- Android：`EriseChat-1.3.0.apk`（侧载安装，不上架应用商店）
 
 文件大小与 SHA256 见 [docs/desktop.md](desktop.md) §1 / [docs/mobile.md](mobile.md) §1，下载后建议核对哈希。**1.1.0 及更早的历史安装包已废弃，不再出现在下载页，也不作为回滚路径。**
 

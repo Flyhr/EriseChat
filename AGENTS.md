@@ -119,7 +119,7 @@ cd apps/desktop && npm run dist                 # NSIS 安装包
 cd apps/web && npm run build:android           # 构建 Android 界面与共享客户端代码
 cd apps/mobile && npm install && npm run sync   # 将 dist/android 同步到 Android 工程
 cd apps/mobile/android && ./gradlew assembleRelease  # APK（需 Android SDK/Gradle）
-bash infra/publish-linux.sh 1.1.0               # 备用 Linux 发布包
+bash infra/publish-linux.sh 1.3.0               # 备用 Linux 发布包
 bash infra/package-src.sh                       # 开发机：打固定名源码包 dist/erisechat-src.zip（覆盖）
 sudo bash infra/docker/deploy.sh                # 服务器 Docker 一键部署/升级（详见 docs/deploy.md §3）
 docker compose ps | docker compose logs -f erisechat   # 容器状态 / 日志
