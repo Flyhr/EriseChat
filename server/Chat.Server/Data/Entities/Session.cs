@@ -23,4 +23,10 @@ public sealed class Session
 
     /// <summary>撤销时间（UTC 毫秒），非空表示已撤销/注销。</summary>
     public long? RevokedAt { get; set; }
+
+    /// <summary>刷新令牌的 SHA-256 十六进制哈希；旧会话为 null。</summary>
+    public string? RefreshTokenHash { get; set; }
+
+    /// <summary>刷新令牌过期时间（UTC 毫秒）；旧会话为 null。</summary>
+    public long? RefreshExpiresAt { get; set; }
 }

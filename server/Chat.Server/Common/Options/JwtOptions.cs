@@ -16,6 +16,9 @@ public sealed class JwtOptions
     /// <summary>有效期（天），默认 3 天。</summary>
     public int ExpireDays { get; set; } = 3;
 
+    /// <summary>刷新令牌有效期（天），默认 30 天，最小 1。</summary>
+    public int RefreshTokenDays { get; set; } = 30;
+
     /// <summary>
     /// HS256 签名密钥（Base64 32 字节）。首次启动由 SecretsBootstrapper 生成写入 secrets.json；
     /// 本属性禁止写入日志或任何响应。

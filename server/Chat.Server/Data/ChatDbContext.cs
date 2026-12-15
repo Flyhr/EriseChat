@@ -152,6 +152,8 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbC
             entity.Property(session => session.CreatedAt).HasColumnName("created_at");
             entity.Property(session => session.LastSeenAt).HasColumnName("last_seen_at");
             entity.Property(session => session.RevokedAt).HasColumnName("revoked_at");
+            entity.Property(session => session.RefreshTokenHash).HasColumnName("refresh_token_hash");
+            entity.Property(session => session.RefreshExpiresAt).HasColumnName("refresh_expires_at");
 
             entity.HasOne<User>().WithMany().HasForeignKey(session => session.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
