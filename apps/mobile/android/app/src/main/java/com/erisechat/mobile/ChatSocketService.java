@@ -31,8 +31,10 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.HttpUrl;
+import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
+import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
@@ -45,15 +47,18 @@ import okhttp3.WebSocketListener;
  *
  * <p>协议遵循 protocol/protocol.md：连接 /ws 后 10 秒内发送 auth 首帧；收到 hello 校验 protocolVersion；
  * 应用层心跳每 25 秒发送带 ts 的 ping，收到 ping 立即回传同 ts 的 pong，30 秒无有效响应判定断线；
- * 断线按 1/2/5/10/30 秒加抖动重连；认证失败、协议不兼容、kicked、关闭码 4001/4002 终止连接。</p>
+ * 断线按 1/2/5/10/30 秒加抖动重连；access token 过期/无效时用刷新令牌续期后重连（连续次数有上限），
+ * 刷新失败、协议不兼容、kicked 终止连接。</p>
  *
- * <p>约束：连接使用当前登录 token（仅内存，不打印日志）；后台连接占用服务端每账号 3 条连接上限之一；
+ * <p>约束：连接使用当前登录 token 与刷新令牌（仅内存，不打印日志）；后台连接占用服务端每账号 3 条连接上限之一；
  * 本连接只接收推送与发通知，不发送 read.update，不推进已读或同步游标。</p>
  */
 public class ChatSocketService extends Service {
     public static final String EXTRA_WS_URL = "erisechat_ws_url";
     public static final String EXTRA_API_BASE = "erisechat_api_base";
     public static final String EXTRA_TOKEN = "erisechat_token";
+    /** 刷新令牌：随启动 Intent 传入，仅内存保存，不写日志。 */
+    public static final String EXTRA_REFRESH_TOKEN = "erisechat_refresh_token";
     public static final String EXTRA_DEVICE_ID = "erisechat_device_id";
     public static final String EXTRA_USER_ID = "erisechat_user_id";
     /** 由用户在前台显式开启（区别于系统 START_STICKY 重建）。 */
@@ -79,6 +84,8 @@ public class ChatSocketService extends Service {
     /** 重连退避：1/2/5/10/30 秒 + 随机抖动（AGENTS §5.8）。 */
     private static final long[] RECONNECT_DELAYS_MS = {1_000L, 2_000L, 5_000L, 10_000L, 30_000L};
     private static final long RECONNECT_JITTER_MAX_MS = 300L;
+    /** access token 过期/无效时连续续期的次数上限；仅在 hello 认证成功、会话切换或用户显式开启后归零。 */
+    private static final int MAX_AUTH_REFRESH_ATTEMPTS = 2;
 
     /** 通知点击回调：由插件在 load 时注册，用于把 conversationId 转发给 WebView。 */
     public interface ClickReporter {
@@ -129,6 +136,7 @@ public class ChatSocketService extends Service {
     private String wsUrl;
     private String apiBase;
     private String token;
+    private String refreshToken = "";
     private String deviceId;
     private String userId;
 
@@ -137,6 +145,7 @@ public class ChatSocketService extends Service {
     private boolean authenticated;
     private boolean stopped;
     private int reconnectAttempt;
+    private int authRefreshAttempts;
     private long lastInboundAt;
     private long lastPingSentAt;
 
@@ -157,6 +166,7 @@ public class ChatSocketService extends Service {
         if (authenticated && !stopped) fetchConversations(false);
     };
     private okhttp3.Call conversationRequest;
+    private okhttp3.Call refreshRequest;
 
     private final Runnable heartbeatRunnable = new Runnable() {
         @Override
@@ -187,6 +197,7 @@ public class ChatSocketService extends Service {
         String token,
         String deviceId,
         String userId,
+        String refreshToken,
         boolean userInitiated
     ) {
         Intent intent = new Intent(context, ChatSocketService.class);
@@ -195,6 +206,7 @@ public class ChatSocketService extends Service {
         intent.putExtra(EXTRA_TOKEN, token);
         intent.putExtra(EXTRA_DEVICE_ID, deviceId);
         intent.putExtra(EXTRA_USER_ID, userId);
+        intent.putExtra(EXTRA_REFRESH_TOKEN, refreshToken == null ? "" : refreshToken);
         intent.putExtra(EXTRA_USER_INITIATED, userInitiated);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.startForegroundService(intent);
@@ -473,6 +485,11 @@ public class ChatSocketService extends Service {
         String nextDeviceId = intent.getStringExtra(EXTRA_DEVICE_ID);
         String nextUserId = intent.getStringExtra(EXTRA_USER_ID);
         String nextApiBase = intent.getStringExtra(EXTRA_API_BASE);
+        String nextRefreshToken = intent.getStringExtra(EXTRA_REFRESH_TOKEN);
+        if (nextRefreshToken == null) {
+            // 兼容未传入 refreshToken 的旧调用方。
+            nextRefreshToken = "";
+        }
         boolean userInitiated = intent.getBooleanExtra(EXTRA_USER_INITIATED, false);
         if (nextWsUrl == null || nextToken == null || nextDeviceId == null || nextUserId == null) {
             stopSelf();
@@ -483,6 +500,7 @@ public class ChatSocketService extends Service {
         HttpUrl parsedApiBase = nextApiBase == null ? null : HttpUrl.parse(nextApiBase);
         boolean sameSession = nextWsUrl.equals(wsUrl)
             && nextToken.equals(token)
+            && nextRefreshToken.equals(refreshToken)
             && nextDeviceId.equals(deviceId)
             && nextUserId.equals(userId);
         String sessionKey = sessionKeyOf(nextUserId, nextWsUrl);
@@ -502,6 +520,7 @@ public class ChatSocketService extends Service {
         }
         if (userInitiated) {
             clearTerminalState();
+            authRefreshAttempts = 0;
         } else if (configuredSessionKey != null && !configuredSessionKey.equals(sessionKey)) {
             // 自动同步切换到另一个账号/服务器：旧会话的终止标记不再适用。
             clearTerminalState();
@@ -509,6 +528,7 @@ public class ChatSocketService extends Service {
         configuredSessionKey = sessionKey;
         wsUrl = nextWsUrl;
         token = nextToken;
+        refreshToken = nextRefreshToken;
         deviceId = nextDeviceId;
         userId = nextUserId;
         apiBase = parsedApiBase == null ? null : trimTrailingSlash(parsedApiBase.toString());
@@ -519,7 +539,8 @@ public class ChatSocketService extends Service {
         if (!promoteForeground(connected ? "正在接收新消息" : "正在连接")) {
             return START_NOT_STICKY;
         }
-        if (!sameSession || webSocket == null) {
+        // 续期请求在途时先等结果（成功后会用新 token 重连），避免用旧 token 抢跑连接。
+        if (!sameSession || (webSocket == null && refreshRequest == null)) {
             connect();
         }
         return START_STICKY;
@@ -684,7 +705,12 @@ public class ChatSocketService extends Service {
                     }
                     // 服务端以 4001/4002 关闭时在 onClosing 已能拿到终止语义，不能因客户端回 1000 完成握手而丢失。
                     if (code == 4001 || code == 4002) {
-                        terminalStop(code == 4001 ? "kicked" : "auth_closed");
+                        if (code == 4001) {
+                            terminalStop("kicked");
+                        } else {
+                            // 4002 认证失败：有 refreshToken 时先续期重连，否则沿用原终止语义。
+                            handleAuthFailure("auth_closed");
+                        }
                         return;
                     }
                     // 普通关闭：完成握手；重连由 onClosed 统一处理，避免出现第二套恢复机制。
@@ -705,9 +731,13 @@ public class ChatSocketService extends Service {
                     if (stopped) {
                         return;
                     }
-                    // 4002：认证失败/协议不兼容；4001：被服务端踢下线。两者均不再自动重连。
+                    // 4001：被服务端踢下线，不刷新；4002：先尝试用刷新令牌续期。
                     if (code == 4001 || code == 4002) {
-                        terminalStop(code == 4001 ? "kicked" : "auth_closed");
+                        if (code == 4001) {
+                            terminalStop("kicked");
+                        } else {
+                            handleAuthFailure("auth_closed");
+                        }
                         return;
                     }
                     scheduleReconnect();
@@ -797,6 +827,7 @@ public class ChatSocketService extends Service {
                 conversationSyncFailed = false;
                 connected = true;
                 reconnectAttempt = 0;
+                authRefreshAttempts = 0;
                 lastStopReason = null;
                 // 重连后按新连接重新拉取会话状态：清掉旧连接暂存的候选，不补发（避免用过期的状态提醒）。
                 pendingCandidates.clear();
@@ -838,7 +869,17 @@ public class ChatSocketService extends Service {
                 break;
             case "error":
                 if (!authenticated) {
-                    terminalStop("auth_failed");
+                    String code = frame.optString("code", "");
+                    if ("AUTH_EXPIRED".equalsIgnoreCase(code) || "AUTH_FAILED".equalsIgnoreCase(code)) {
+                        // access token 过期/无效：尝试用刷新令牌续期，无可用刷新令牌时按原语义终止。
+                        handleAuthFailure("auth_failed");
+                    } else if ("PROTOCOL_VERSION_MISMATCH".equalsIgnoreCase(code)) {
+                        // 协议不兼容不是凭证问题，不触发刷新。
+                        terminalStop("protocol_mismatch");
+                    } else {
+                        // AUTH_REQUIRED/BAD_FRAME 等首帧错误与令牌无关，不触发刷新。
+                        terminalStop("auth_failed");
+                    }
                 }
                 break;
             case "kicked":
@@ -848,6 +889,124 @@ public class ChatSocketService extends Service {
             default:
                 break;
         }
+    }
+
+    /**
+     * 认证失败（access token 过期/无效）：有可用的刷新令牌时先续期再重连，否则按原有语义终止。
+     * 4001 kicked 与协议不兼容不会走到这里。
+     */
+    private void handleAuthFailure(String terminalReason) {
+        if (stopped || terminalStopped) {
+            return;
+        }
+        if (refreshToken.isEmpty() || apiBase == null) {
+            // 旧版调用未传刷新令牌或未配置 API 地址：保持原有终态，不重连。
+            terminalStop(terminalReason);
+            return;
+        }
+        if (authRefreshAttempts >= MAX_AUTH_REFRESH_ATTEMPTS) {
+            // 连续续期后仍被服务端拒绝：凭证失效，按认证失败终止，避免循环。
+            terminalStop("auth_failed");
+            return;
+        }
+        requestAccessTokenRefresh();
+    }
+
+    /**
+     * 用刷新令牌换取新的 access token：请求在 OkHttp 回调线程完成，结果切回 Handler 线程处理。
+     * 网络异常/5xx 视为瞬时错误交给现有退避重连；401/403、其他失败或缺少 accessToken 视为凭证失效。
+     */
+    private void requestAccessTokenRefresh() {
+        closeSocket("auth_refresh");
+        final int refreshGeneration = generation;
+        final String currentApiBase = apiBase;
+        final String currentDeviceId = deviceId;
+        authRefreshAttempts += 1;
+
+        Request request;
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("refreshToken", refreshToken);
+            payload.put("deviceId", currentDeviceId);
+            request = new Request.Builder()
+                // apiBase 是含 /api 的绝对 REST 基地址（与 fetchConversations 的 ".../conversations" 同口径）。
+                .url(currentApiBase + "/auth/refresh")
+                .post(RequestBody.create(payload.toString(), MediaType.parse("application/json; charset=utf-8")))
+                .build();
+        } catch (Exception e) {
+            handleRefreshResult(refreshGeneration, false, "", "");
+            return;
+        }
+        updateForegroundNotification("正在续期登录状态");
+        final OkHttpClient plainClient = httpClient.newBuilder()
+            .readTimeout(15, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build();
+        final okhttp3.Call call = plainClient.newCall(request);
+        refreshRequest = call;
+        call.enqueue(new okhttp3.Callback() {
+            @Override
+            public void onFailure(okhttp3.Call call, IOException e) {
+                handler.post(() -> handleRefreshResult(refreshGeneration, true, "", ""));
+            }
+
+            @Override
+            public void onResponse(okhttp3.Call call, Response response) {
+                boolean transientFailure = false;
+                String nextAccessToken = "";
+                String nextRefreshToken = "";
+                // 网络读取与 JSON 解析留在 OkHttp 回调线程；只把解析结果交给 Handler 修改共享状态。
+                try (Response r = response) {
+                    int code = r.code();
+                    if (code >= 500 && code < 600) {
+                        transientFailure = true;
+                    } else if (r.isSuccessful() && r.body() != null) {
+                        JSONObject body = new JSONObject(r.body().string());
+                        nextAccessToken = body.isNull("accessToken") ? "" : body.optString("accessToken", "");
+                        nextRefreshToken = body.isNull("refreshToken") ? "" : body.optString("refreshToken", "");
+                    }
+                } catch (IOException | org.json.JSONException e) {
+                    // 读取响应或解析 JSON 失败：无法确认令牌有效，按凭证失效处理。
+                    nextAccessToken = "";
+                    nextRefreshToken = "";
+                }
+                final boolean retryable = transientFailure;
+                final String accessToken = nextAccessToken;
+                final String rotatedRefreshToken = nextRefreshToken;
+                handler.post(() -> handleRefreshResult(refreshGeneration, retryable, accessToken, rotatedRefreshToken));
+            }
+        });
+    }
+
+    private void handleRefreshResult(
+        int refreshGeneration,
+        boolean transientFailure,
+        String nextAccessToken,
+        String nextRefreshToken
+    ) {
+        if (refreshGeneration != generation || stopped || terminalStopped) {
+            // 会话已切换/服务已停止：丢弃迟到的续期结果。
+            return;
+        }
+        refreshRequest = null;
+        if (transientFailure) {
+            // 网络异常/5xx：保留 refreshToken，交给现有退避重连，下次认证失败可再次续期。
+            scheduleReconnect();
+            return;
+        }
+        if (nextAccessToken.isEmpty()) {
+            // 401/403 或响应缺少可用 accessToken：刷新令牌已失效。
+            terminalStop("auth_failed");
+            return;
+        }
+        token = nextAccessToken;
+        if (!nextRefreshToken.isEmpty()) {
+            // 当前服务端不轮换刷新令牌，仍按响应更新以兼容轮换。
+            refreshToken = nextRefreshToken;
+        }
+        reconnectAttempt = 0;
+        // 续期次数不在此归零：只有 hello 认证成功（或会话切换/用户显式开启）才归零，避免 200 但 WS 持续 4002 的循环。
+        connect();
     }
 
     private void startHeartbeat() {
@@ -1175,6 +1334,14 @@ public class ChatSocketService extends Service {
         }
     }
 
+    /** 取消在途的令牌续期请求；回调按 generation 丢弃迟到结果。 */
+    private void cancelRefreshRequest() {
+        if (refreshRequest != null) {
+            refreshRequest.cancel();
+            refreshRequest = null;
+        }
+    }
+
     /** GET 结果按会话合并：请求后被事件更新过的会话跳过，其余会话用它完成初始化。 */
     private void applyFetchedConversations(JSONArray conversations, Map<String, Long> versionsAtRequest) {
         for (int i = 0; i < conversations.length(); i++) {
@@ -1334,11 +1501,13 @@ public class ChatSocketService extends Service {
         closeSocket("session_reset");
         clearRuntimeState();
         reconnectAttempt = 0;
+        authRefreshAttempts = 0;
     }
 
     private void closeSocket(String reason) {
         generation += 1;
         cancelConversationFetch();
+        cancelRefreshRequest();
         WebSocket socket = webSocket;
         webSocket = null;
         authenticated = false;

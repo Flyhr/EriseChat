@@ -65,6 +65,10 @@ public class BackgroundNotifyPlugin extends Plugin {
         String token = call.getString("token");
         String deviceId = call.getString("deviceId");
         String userId = call.getString("userId");
+        String refreshToken = call.getString("refreshToken", "");
+        if (refreshToken == null) {
+            refreshToken = "";
+        }
         if (wsUrl == null || apiBase == null || token == null || deviceId == null || userId == null) {
             call.reject("缺少连接参数");
             return;
@@ -94,7 +98,7 @@ public class BackgroundNotifyPlugin extends Plugin {
             call.resolve(result);
             return;
         }
-        startService(call, wsUrl, apiBase, token, deviceId, userId, Boolean.TRUE.equals(call.getBoolean("userInitiated", false)));
+        startService(call, wsUrl, apiBase, token, deviceId, userId, refreshToken, Boolean.TRUE.equals(call.getBoolean("userInitiated", false)));
     }
 
     @com.getcapacitor.annotation.PermissionCallback
@@ -111,6 +115,10 @@ public class BackgroundNotifyPlugin extends Plugin {
         String token = call.getString("token");
         String deviceId = call.getString("deviceId");
         String userId = call.getString("userId");
+        String refreshToken = call.getString("refreshToken", "");
+        if (refreshToken == null) {
+            refreshToken = "";
+        }
         if (wsUrl == null || apiBase == null || token == null || deviceId == null || userId == null) {
             call.reject("缺少连接参数");
             return;
@@ -124,7 +132,7 @@ public class BackgroundNotifyPlugin extends Plugin {
             call.resolve(result);
             return;
         }
-        startService(call, wsUrl, apiBase, token, deviceId, userId, Boolean.TRUE.equals(call.getBoolean("userInitiated", false)));
+        startService(call, wsUrl, apiBase, token, deviceId, userId, refreshToken, Boolean.TRUE.equals(call.getBoolean("userInitiated", false)));
     }
 
     private void startService(
@@ -134,6 +142,7 @@ public class BackgroundNotifyPlugin extends Plugin {
         String token,
         String deviceId,
         String userId,
+        String refreshToken,
         boolean userInitiated
     ) {
         Context context = getContext();
@@ -141,7 +150,7 @@ public class BackgroundNotifyPlugin extends Plugin {
             call.reject("应用上下文不可用");
             return;
         }
-        ChatSocketService.start(context, wsUrl, apiBase, token, deviceId, userId, userInitiated);
+        ChatSocketService.start(context, wsUrl, apiBase, token, deviceId, userId, refreshToken, userInitiated);
         JSObject result = new JSObject();
         result.put("started", true);
         result.put("permission", true);
