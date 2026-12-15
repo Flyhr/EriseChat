@@ -316,7 +316,13 @@ function applySession(response: LoginResponse): void {
   }
   useConversationsStore().clear()
   useMessagesStore().clear()
-  auth.setSession(response.accessToken, response.user, response.expiresAt)
+  auth.setSession(
+    response.accessToken,
+    response.user,
+    response.expiresAt,
+    response.refreshToken,
+    response.refreshExpiresAt,
+  )
   chatWs.setAuth(response.accessToken, auth.deviceId)
   chatWs.connect()
 }

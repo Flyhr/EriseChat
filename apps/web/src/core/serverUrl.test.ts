@@ -244,6 +244,7 @@ describe('normalizeBackgroundEndpoints', () => {
       apiBase: 'https://CHAT.EXAMPLE.COM:443/api',
       wsUrl: 'wss://chat.exa\tmple.com:443/ws',
       token: 'test-token',
+      refreshToken: 'test-refresh-token',
       deviceId: 'device',
       userId: 'user',
       userInitiated: true,

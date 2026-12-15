@@ -53,6 +53,26 @@ export interface LoginResponse {
   /** 过期时间（UTC 毫秒） */
   expiresAt: number
   user: AuthUser
+  /** 刷新令牌（30 天滑动，有效期内不轮换） */
+  refreshToken: string
+  /** 刷新令牌过期时间（UTC 毫秒） */
+  refreshExpiresAt: number
+}
+
+/** 刷新会话请求（POST /api/auth/refresh，无需 Authorization）。 */
+export interface RefreshTokensRequest {
+  refreshToken: string
+  deviceId: string
+}
+
+/** 刷新会话响应。 */
+export interface RefreshTokensResponse {
+  accessToken: string
+  /** 过期时间（UTC 毫秒） */
+  expiresAt: number
+  refreshToken: string
+  /** 过期时间（UTC 毫秒） */
+  refreshExpiresAt: number
 }
 
 /** F-12：修改个人资料请求（两项至少一项；不传=不修改，暂不支持清除头像）。 */
@@ -99,6 +119,10 @@ export const authApi = {
   /** 密码登录（可选密码；登录失败 5 次锁定 5 分钟） */
   loginWithPassword: (body: LoginWithPasswordRequest) =>
     http.post<LoginResponse>('/auth/login/password', body),
+
+  /** 刷新 access/refresh 令牌；无效、过期、被撤销或设备不匹配时返回 401。 */
+  refreshTokens: (body: RefreshTokensRequest) =>
+    http.post<RefreshTokensResponse>('/auth/refresh', body, { auth: false }),
 
   /** 注销当前会话（服务端写 sessions.revoked_at，token 立即失效） */
   logout: () => http.post<void>('/auth/logout'),
