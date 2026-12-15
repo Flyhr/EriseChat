@@ -93,14 +93,14 @@ export function mountClient(layout: Component, pages: ClientPages): void {
 
   // 被踢下线（4001）不刷新，直接清会话回登录页；认证类致命关闭（4002）先刷新并重连一次，
   // 刷新失败或重连后仍 4002 才清会话回登录页（protocol.md §1、M3-00）。
-  chatWs.on('fatalClose', ({ code }) => {
+  chatWs.on('fatalClose', ({ code, reason }) => {
     if (code === 4002 && !wsAuthRetryUsed) {
       wsAuthRetryUsed = true
       void retryAfterAuthClose()
       return
     }
     cleanupAndLeave(
-      code === 4001 ? '账号在线设备数已达上限，请重新登录' : '登录已失效，请重新登录',
+      code === 4001 ? (reason || '账号在线设备数已达上限，请重新登录') : '登录已失效，请重新登录',
     )
   })
 
