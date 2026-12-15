@@ -233,7 +233,7 @@ public class ChatSocketService extends Service {
 
     /** 本机偏好独立于登录和服务启停。展示前在原生侧直接读取，避免等待页面同步。 */
     static String getPreviewMode(Context context) {
-        return context.getSharedPreferences(STATE_PREFS, MODE_PRIVATE).getString(PREF_PREVIEW, "full");
+        return context.getSharedPreferences(STATE_PREFS, MODE_PRIVATE).getString(PREF_PREVIEW, "sender");
     }
 
     /** 与通知投递在同一个主线程上执行。收紧预览时仅清除旧的消息卡片，保留服务通知。 */
