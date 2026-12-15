@@ -7,7 +7,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${1:-1.0.0}"
+VERSION="${1:-1.3.0}"
 OUT_DIR="${ERISECHAT_PUBLISH_DIR:-$ROOT/docs/test/publish-linux}"
 APP_OUT="$OUT_DIR/app"
 ZIP="$OUT_DIR/chat-server-${VERSION}-linux-x64.zip"
