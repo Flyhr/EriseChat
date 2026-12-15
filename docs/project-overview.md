@@ -48,7 +48,7 @@
 | 项 | 取值 | 说明 |
 |---|---|---|
 | 账号数 | 10~100 | 指定用户日常聊天，不公开分发 |
-| 峰值在线 | ≤100 | WebSocket 长连接数；每账号默认 3 个连接（`App:MaxConnectionsPerUser` 可配 1~10），超限踢最早建立的连接（F-22，见 §11.1） |
+| 峰值在线 | ≤100 | WebSocket 长连接数；每账号默认 3 台设备同时在线（`App:MaxConnectionsPerUser` 可配 1~10，同设备多连接合并计数），超限整台踢除最早设备（F-22，见 §11.1） |
 | 部署 | 1 台云服务器 2C4G / 40~80GB SSD / Ubuntu 22.04 或 24.04 | **主路径：Docker Compose 单容器**（`docker compose up -d --build`）；备用 Linux 发布包才用 systemd |
 | 网络 | 公网域名 + HTTPS（WSS） | Caddy 自动申请/续期证书；开发期先用占位域名 |
 | 数据量 | SQLite 单文件 + 文件目录 | 文件默认上限 50MB/个（可配）；单群默认 ≤100 人 |
@@ -436,7 +436,7 @@ pages/ ──► components/ ──► stores/ ──► api/  (REST)
 4. 接收按 `messageId` 去重、按 `seq` 排序；`seq > lastSeq+1` 立即 `sync.request`。
 5. 启动/重连/回前台补拉，`hasMore=true` 继续直到追平。
 6. 未读 = 会话最新 `seq` − 我的 `last_read_seq`；滚到底部上报已读。
-7. 多端在线：每账号默认 3 个连接（`App:MaxConnectionsPerUser` 可配 1~10），超限踢最早建立的连接（`kicked` + `4001`），已读通过 `read.updated` 同步本人其他连接；断线不删数据。
+7. 多端在线：每账号默认 3 台设备同时在线（`App:MaxConnectionsPerUser` 可配 1~10，同设备多连接合并计数），超限整台踢除最早设备（`kicked` + `4001`），已读通过 `read.updated` 同步本人其他连接；登录用刷新令牌自动续期，同一设备重新登录替换旧会话；断线不删数据。
 8. 重连退避 1/2/5/10/30s + 随机抖动。
 
 ### 11.2 数据与时间

@@ -306,14 +306,15 @@ Docker 部署统一用 `/opt/erisechat/.env` 注入环境变量（该文件权�
 | 变量 | 说明 |
 |---|---|
 | `Jwt__Key` | JWT 签名密钥（HS256，≥32 字节随机值；deploy.sh 已自动生成） |
-| `Jwt__ExpireDays` | JWT 有效期（天），默认 3；到期后需重新登录，可按需覆盖（未设置时读 appsettings 默认值） |
+| `Jwt__ExpireDays` | access token 有效期（天），默认 3；到期由客户端用刷新令牌自动续期，刷新令牌失效后需重新登录，可按需覆盖（未设置时读 appsettings 默认值） |
+| `Jwt__RefreshTokenDays` | 刷新令牌有效期（天），默认 30，最小 1；使用中滑动续期，会话撤销或过期后需重新登录 |
 | `Email__SmtpHost` / `Email__SmtpPort` / `Email__SmtpUseSsl` | SMTP 服务器（推荐 `smtp.qq.com:587` + STARTTLS；465 隐式 TLS 不被 `System.Net.Mail` 支持，会超时） |
 | `Email__SmtpUser` / `Email__SmtpPassword` | SMTP 账号与授权码（密码只放 .env） |
 | `Email__FromAddress` / `Email__FromName` | 发件人地址/显示名 |
 | `App__UploadMaxBytes` | 附件上限（默认 52428800 = 50MB） |
 | `App__RegistrationEnabled` / `App__AllowedEmailDomains` | 是否开放注册 / 允许邮箱域名白名单（空=不限） |
 | `App__ProtocolVersion` | 协议版本（保持 1） |
-| `App__MaxConnectionsPerUser` | 每账号最大同时在线连接数（默认 3，限制 1~10；超限踢最早连接，F-22） |
+| `App__MaxConnectionsPerUser` | 每账号最大同时在线设备数（默认 3，限制 1~10；同一 `deviceId` 的多条连接合并计为一台，超限整台踢除最早设备，F-22） |
 
 修改后重新执行部署脚本生效（**不要用 `docker compose restart`**，它不会重读 `.env`）：
 
