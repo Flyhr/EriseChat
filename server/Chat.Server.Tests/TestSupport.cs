@@ -158,7 +158,8 @@ public static class TestSupport
     public static AuthService CreateAuthService(
         ChatDbContext db,
         JwtOptions jwtOptions,
-        RateLimitOptions? rateLimitOptions = null)
+        RateLimitOptions? rateLimitOptions = null,
+        ConnectionManager? connections = null)
     {
         var jwt = Options.Create(jwtOptions);
         var rate = Options.Create(rateLimitOptions ?? CreateRateLimitOptions());
@@ -168,6 +169,7 @@ public static class TestSupport
             rate,
             new JwtTokenService(jwt),
             new LoginAttemptLimiter(rate),
+            connections ?? new ConnectionManager(),
             NullLogger<AuthService>.Instance);
     }
 

@@ -34,6 +34,11 @@ public static class AuthEndpoints
             .WithName("LoginWithPassword")
             .Produces<AuthSessionResponse>();
 
+        group.MapPost("/refresh", RefreshAsync)
+            .WithName("Refresh")
+            .AllowAnonymous()
+            .Produces<RefreshResponse>();
+
         group.MapPost("/logout", LogoutAsync)
             .WithName("Logout")
             .RequireAuthorization();
@@ -125,6 +130,19 @@ public static class AuthEndpoints
         return Results.NoContent();
     }
 
+    private static async Task<IResult> RefreshAsync(
+        RefreshRequest request,
+        AuthService auth,
+        CancellationToken cancellationToken)
+    {
+        var result = await auth.RefreshAsync(request.RefreshToken, request.DeviceId, cancellationToken);
+        return Results.Json(new RefreshResponse(
+            result.AccessToken,
+            result.ExpiresAt,
+            result.RefreshToken,
+            result.RefreshExpiresAt));
+    }
+
     private static EmailCodePurpose ParsePurpose(string? rawPurpose) => rawPurpose?.Trim().ToLowerInvariant() switch
     {
         "register" => EmailCodePurpose.Register,
@@ -136,7 +154,9 @@ public static class AuthEndpoints
     private static AuthSessionResponse ToResponse(AuthSessionResult result) => new(
         result.AccessToken,
         result.ExpiresAt,
-        new AuthUserResponse(result.User.UserId, result.User.Email, result.User.DisplayName, result.User.AvatarFileId, result.User.Role));
+        new AuthUserResponse(result.User.UserId, result.User.Email, result.User.DisplayName, result.User.AvatarFileId, result.User.Role),
+        result.RefreshToken,
+        result.RefreshExpiresAt);
 
     /// <summary>取客户端 IP（IPv4-mapped IPv6 归一为 IPv4）；仅用于限流与排查，不信任代理头。</summary>
     private static string? GetClientIp(HttpContext context)
@@ -178,6 +198,12 @@ public static class AuthEndpoints
     /// <summary>密码登录请求。</summary>
     public sealed record LoginWithPasswordRequest(string? Email, string? Password, string? DeviceId);
 
+    /// <summary>刷新登录请求（无需 Authorization）。</summary>
+    public sealed record RefreshRequest(string? RefreshToken, string? DeviceId);
+
+    /// <summary>刷新登录响应：新的 accessToken 与同一刷新令牌。</summary>
+    public sealed record RefreshResponse(string AccessToken, long ExpiresAt, string RefreshToken, long RefreshExpiresAt);
+
     /// <summary>用户信息（与 apps/web/src/api/auth.ts 的 AuthUser 对齐；avatarFileId 为 null 时不输出）。</summary>
     public sealed record AuthUserResponse(
         string UserId,
@@ -187,5 +213,10 @@ public static class AuthEndpoints
         string Role);
 
     /// <summary>登录/注册响应（与 apps/web/src/api/auth.ts 的 LoginResponse 对齐）。</summary>
-    public sealed record AuthSessionResponse(string AccessToken, long ExpiresAt, AuthUserResponse User);
+    public sealed record AuthSessionResponse(
+        string AccessToken,
+        long ExpiresAt,
+        AuthUserResponse User,
+        string RefreshToken,
+        long RefreshExpiresAt);
 }

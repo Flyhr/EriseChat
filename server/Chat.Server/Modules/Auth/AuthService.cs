@@ -1,9 +1,12 @@
+using System.Security.Cryptography;
+using System.Text;
 using Chat.Protocol;
 using Chat.Server.Common.Errors;
 using Chat.Server.Common.Options;
 using Chat.Server.Common.Security;
 using Chat.Server.Data;
 using Chat.Server.Data.Entities;
+using Chat.Server.Realtime;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -14,8 +17,16 @@ namespace Chat.Server.Modules.Auth;
 /// <summary>登录/注册返回的用户信息（与 apps/web/src/api/auth.ts 的 AuthUser 对齐）。</summary>
 public sealed record AuthUserDto(string UserId, string Email, string DisplayName, string? AvatarFileId, string Role);
 
-/// <summary>认证成功结果：accessToken + 过期时间（UTC 毫秒）+ 用户信息。</summary>
-public sealed record AuthSessionResult(string AccessToken, long ExpiresAt, AuthUserDto User);
+/// <summary>认证成功结果：accessToken、刷新令牌及过期时间（UTC 毫秒）+ 用户信息。</summary>
+public sealed record AuthSessionResult(
+    string AccessToken,
+    long ExpiresAt,
+    AuthUserDto User,
+    string RefreshToken,
+    long RefreshExpiresAt);
+
+/// <summary>刷新结果：新的 accessToken 与同一刷新令牌。</summary>
+public sealed record RefreshSessionResult(string AccessToken, long ExpiresAt, string RefreshToken, long RefreshExpiresAt);
 
 /// <summary>当前用户资料（与 apps/web/src/api/users.ts 的 UserProfile 对齐）。</summary>
 public sealed record UserProfileDto(string UserId, string Email, string DisplayName, string? AvatarFileId, string Role, string Status, long CreatedAt, bool HasPassword);
@@ -34,6 +45,7 @@ public sealed class AuthService
     private const int PasswordMaxLength = 128;
     private const int DeviceIdMaxLength = 128;
     private const int CodeMaxLength = 16;
+    private const int RefreshTokenByteLength = 32;
 
     /// <summary>F-12：可作为头像的文件 MIME 白名单（与上传校验一致）。</summary>
     private static readonly HashSet<string> AvatarMimeTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -49,6 +61,7 @@ public sealed class AuthService
     private readonly RateLimitOptions _rateLimitOptions;
     private readonly JwtTokenService _jwtTokens;
     private readonly LoginAttemptLimiter _loginAttempts;
+    private readonly ConnectionManager _connections;
     private readonly ILogger<AuthService> _logger;
 
     public AuthService(
@@ -57,6 +70,7 @@ public sealed class AuthService
         IOptions<RateLimitOptions> rateLimitOptions,
         JwtTokenService jwtTokens,
         LoginAttemptLimiter loginAttempts,
+        ConnectionManager connections,
         ILogger<AuthService> logger)
     {
         _db = db;
@@ -64,6 +78,7 @@ public sealed class AuthService
         _rateLimitOptions = rateLimitOptions.Value;
         _jwtTokens = jwtTokens;
         _loginAttempts = loginAttempts;
+        _connections = connections;
         _logger = logger;
     }
 
@@ -232,6 +247,59 @@ public sealed class AuthService
 
         _loginAttempts.Clear(email);
         return await CreateSessionAsync(user, normalizedDeviceId, now, cancellationToken);
+    }
+
+    /// <summary>
+    /// 刷新登录：校验刷新令牌与设备，复用会话 jti 重新签发 accessToken，并滑动刷新令牌有效期；
+    /// 不新建会话、不轮换 jti 与刷新令牌。任何校验失败统一返回 401，不区分原因。
+    /// </summary>
+    public async Task<RefreshSessionResult> RefreshAsync(
+        string? refreshToken,
+        string? deviceId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken))
+        {
+            throw RefreshUnauthorized();
+        }
+
+        var normalizedDeviceId = (deviceId ?? string.Empty).Trim();
+        if (normalizedDeviceId.Length == 0 || normalizedDeviceId.Length > DeviceIdMaxLength)
+        {
+            throw RefreshUnauthorized();
+        }
+
+        var nowUtcMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var hash = HashRefreshToken(refreshToken);
+        var session = await _db.Sessions
+            .FirstOrDefaultAsync(item => item.RefreshTokenHash == hash && item.RevokedAt == null, cancellationToken);
+
+        if (session is null
+            || session.RefreshExpiresAt is not { } refreshExpiresAt
+            || refreshExpiresAt <= nowUtcMilliseconds
+            || !string.Equals(session.DeviceId, normalizedDeviceId, StringComparison.Ordinal))
+        {
+            throw RefreshUnauthorized();
+        }
+
+        var user = await _db.Users.FirstOrDefaultAsync(item => item.Id == session.UserId, cancellationToken);
+        if (user is null || user.Status != UserStatus.Active)
+        {
+            throw RefreshUnauthorized();
+        }
+
+        var now = DateTimeOffset.FromUnixTimeMilliseconds(nowUtcMilliseconds);
+        var token = _jwtTokens.CreateToken(user, session.JwtId, now);
+        session.RefreshExpiresAt = now.AddDays(RefreshTokenDays).ToUnixTimeMilliseconds();
+        session.LastSeenAt = nowUtcMilliseconds;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        _logger.LogInformation(
+            "刷新 JWT：用户 {UserId}，会话 {SessionId}，过期 {ExpiresAt}",
+            user.Id,
+            session.Id,
+            token.ExpiresAt);
+        return new RefreshSessionResult(token.AccessToken, token.ExpiresAt, refreshToken, session.RefreshExpiresAt.Value);
     }
 
     /// <summary>注销当前会话：按 jti 置 sessions.revoked_at，之后同一 token 校验失败（401）。</summary>
@@ -543,7 +611,10 @@ public sealed class AuthService
         _db.EmailCodes.Remove(latest);
     }
 
-    /// <summary>创建会话（sessions.jwt_id = jti）并签发 JWT。</summary>
+    /// <summary>
+    /// 创建会话（sessions.jwt_id = jti）并签发 JWT 与刷新令牌；
+    /// 同一用户同一非空 deviceId 的其他未撤销会话会被撤销，并在保存后踢掉其在线连接。
+    /// </summary>
     private async Task<AuthSessionResult> CreateSessionAsync(
         User user,
         string deviceId,
@@ -553,6 +624,23 @@ public sealed class AuthService
         var now = DateTimeOffset.FromUnixTimeMilliseconds(nowUtcMilliseconds);
         var jwtId = Guid.NewGuid().ToString("N");
         var token = _jwtTokens.CreateToken(user, jwtId, now);
+        var refreshToken = GenerateRefreshToken();
+        var refreshExpiresAt = now.AddDays(RefreshTokenDays).ToUnixTimeMilliseconds();
+
+        var replacedSessionIds = new List<string>();
+        if (!string.IsNullOrEmpty(deviceId))
+        {
+            var replacedSessions = await _db.Sessions
+                .Where(session => session.UserId == user.Id
+                    && session.DeviceId == deviceId
+                    && session.RevokedAt == null)
+                .ToListAsync(cancellationToken);
+            foreach (var session in replacedSessions)
+            {
+                session.RevokedAt = nowUtcMilliseconds;
+                replacedSessionIds.Add(session.Id);
+            }
+        }
 
         _db.Sessions.Add(new Session
         {
@@ -562,11 +650,24 @@ public sealed class AuthService
             JwtId = jwtId,
             CreatedAt = nowUtcMilliseconds,
             LastSeenAt = nowUtcMilliseconds,
+            RefreshTokenHash = HashRefreshToken(refreshToken),
+            RefreshExpiresAt = refreshExpiresAt,
         });
 
         await _db.SaveChangesAsync(cancellationToken);
 
-        _logger.LogInformation("签发 JWT：用户 {UserId}，设备 {DeviceId}，过期 {ExpiresAt}", user.Id, deviceId, token.ExpiresAt);
+        _logger.LogInformation(
+            "签发 JWT：用户 {UserId}，设备 {DeviceId}，过期 {ExpiresAt}，替换会话 {ReplacedSessions}",
+            user.Id,
+            deviceId,
+            token.ExpiresAt,
+            replacedSessionIds.Count);
+
+        if (replacedSessionIds.Count > 0)
+        {
+            await KickReplacedSessionsAsync(user.Id, replacedSessionIds, cancellationToken);
+        }
+
         return new AuthSessionResult(
             token.AccessToken,
             token.ExpiresAt,
@@ -575,8 +676,52 @@ public sealed class AuthService
                 user.Email,
                 user.DisplayName,
                 user.AvatarFileId,
-                user.Role.ToString().ToLowerInvariant()));
+                user.Role.ToString().ToLowerInvariant()),
+            refreshToken,
+            refreshExpiresAt);
     }
+
+    /// <summary>踢掉被同设备重新登录替换的旧会话的在线连接（新会话此时尚未建立连接）。</summary>
+    private async Task KickReplacedSessionsAsync(
+        string userId,
+        List<string> sessionIds,
+        CancellationToken cancellationToken)
+    {
+        foreach (var connection in _connections.GetConnections(userId))
+        {
+            if (connection.SessionId is null
+                || !sessionIds.Contains(connection.SessionId, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            _connections.Unregister(connection);
+            try
+            {
+                await connection.KickAsync("该设备已重新登录", cancellationToken);
+            }
+            catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+            {
+                // 连接已断开或请求已取消，不影响新会话创建结果。
+            }
+        }
+    }
+
+    private int RefreshTokenDays => Math.Max(1, _jwtOptions.RefreshTokenDays);
+
+    private static string GenerateRefreshToken()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(RefreshTokenByteLength);
+        return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    private static string HashRefreshToken(string refreshToken)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken));
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    private static ApiException RefreshUnauthorized() => ApiException.Unauthorized("登录状态已失效，请重新登录");
 
     private static string RequireDeviceId(string? deviceId)
     {
